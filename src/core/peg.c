@@ -1637,7 +1637,7 @@ static size_t size_padded(size_t offset, size_t size) {
     return x - (x % size);
 }
 
-#define OVERFLOW_CHECK(n) do { if (i > blen - (n)) goto bad; } while (0) /* overflow */
+#define OVERFLOW_CHECK(n) do { if (n > blen || i > blen - (n)) goto bad; } while (0) /* overflow */
 
 static void *peg_unmarshal(JanetMarshalContext *ctx) {
     size_t bytecode_len = janet_unmarshal_size(ctx);
@@ -1647,7 +1647,7 @@ static void *peg_unmarshal(JanetMarshalContext *ctx) {
     size_t bytecode_start = size_padded(sizeof(JanetPeg), sizeof(uint32_t));
     /* Reject sizes that would overflow total_size (including the abstract header) */
     size_t max_size = SIZE_MAX - sizeof(JanetAbstractHead) - bytecode_start - sizeof(Janet);
-    if (bytecode_len > INT32_MAX || bytecode_len > max_size / sizeof(uint32_t))
+    if (bytecode_len == 0 || bytecode_len > INT32_MAX || bytecode_len > max_size / sizeof(uint32_t))
         janet_panic("invalid peg bytecode length");
     size_t bytecode_size = bytecode_len * sizeof(uint32_t);
     if (num_constants > (max_size - bytecode_size) / sizeof(Janet))
@@ -1697,7 +1697,7 @@ static void *peg_unmarshal(JanetMarshalContext *ctx) {
         op_flags[i] |= 0x02;
         switch (instr) {
             case RULE_LITERAL:
-                OVERFLOW_CHECK(1); /* We only read rule[1] */
+                OVERFLOW_CHECK(2); /* We only read rule[1] */
                 i += 2 + ((rule[1] + 3) >> 2);
                 break;
             case RULE_DEBUG:
@@ -1735,6 +1735,7 @@ static void *peg_unmarshal(JanetMarshalContext *ctx) {
             {
                 OVERFLOW_CHECK(2);
                 uint32_t len = rule[1];
+                if (len > UINT32_MAX - 2) goto bad; /* Prevent 2 + len underflow */
                 OVERFLOW_CHECK(2 + len);
                 for (uint32_t j = 0; j < len; j++) {
                     if (rule[2 + j] >= blen) goto bad;
