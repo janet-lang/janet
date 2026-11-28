@@ -895,6 +895,7 @@ static const uint8_t *unmarshal_one_def(
     const uint8_t *data,
     JanetFuncDef **out,
     int flags) {
+    MARSH_STACKCHECK;
     MARSH_EOS(st, data);
     if (*data == LB_FUNCDEF_REF) {
         data++;
