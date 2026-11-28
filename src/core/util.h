@@ -177,6 +177,12 @@ enum JanetTimeSource {
 int janet_gettime(struct timespec *spec, enum JanetTimeSource source);
 #endif
 
+#ifdef JANET_64
+#define DICT_MAX INT32_MAX
+#else
+#define DICT_MAX (int32_t) ((SIZE_MAX / (sizeof(JanetKV))) - sizeof(JanetStructHead))
+#endif
+
 #ifdef JANET_BOOTSTRAP
 extern int64_t total_instruction_count;
 extern int64_t total_optimize_fixpoint_loops;

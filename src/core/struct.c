@@ -235,7 +235,7 @@ JANET_CORE_FN(cfun_struct_flatten,
         cursor = janet_struct_proto(cursor);
     }
 
-    if (pair_count > INT32_MAX) {
+    if (pair_count > DICT_MAX) {
         janet_panic("struct too large");
     }
 
