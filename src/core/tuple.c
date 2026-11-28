@@ -28,10 +28,17 @@
 #include "util.h"
 #endif
 
+#ifdef JANET_64
+#define MAX_TUPLE_LENGTH INT32_MAX
+#else
+#define MAX_TUPLE_LENGTH ((int32_t) ((SIZE_MAX / sizeof(Janet)) - sizeof(JanetTupleHead)))
+#endif
+
 /* Create a new empty tuple of the given size. This will return memory
  * which should be filled with Janets. The memory will not be collected until
  * janet_tuple_end is called. */
 Janet *janet_tuple_begin(int32_t length) {
+    janet_assert(length <= MAX_TUPLE_LENGTH, "tuple overflow");
     size_t size = sizeof(JanetTupleHead) + ((size_t) length * sizeof(Janet));
     JanetTupleHead *head = janet_gcalloc(JANET_MEMORY_TUPLE, size);
     head->sm_line = -1;
@@ -137,6 +144,9 @@ JANET_CORE_FN(cfun_tuple_join,
             janet_panic("tuple too large");
         }
         total_len += len;
+    }
+    if (total_len > MAX_TUPLE_LENGTH) {
+        janet_panic("tuple too large");
     }
     Janet *tup = janet_tuple_begin(total_len);
     Janet *tup_cursor = tup;

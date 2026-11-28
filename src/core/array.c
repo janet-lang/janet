@@ -30,6 +30,12 @@
 
 #include <string.h>
 
+#ifdef JANET_64
+#define MAX_ARRAY_CAPACITY INT32_MAX
+#else
+#define MAX_ARRAY_CAPACITY ((int32_t) (SIZE_MAX / sizeof(Janet)))
+#endif
+
 static void janet_array_impl(JanetArray *array, int32_t capacity) {
     Janet *data = NULL;
     if (capacity > 0) {
@@ -77,7 +83,7 @@ void janet_array_ensure(JanetArray *array, int32_t capacity, int32_t growth) {
     Janet *old = array->data;
     if (capacity <= array->capacity) return;
     int64_t new_capacity = ((int64_t) capacity) * growth;
-    if (new_capacity > INT32_MAX) new_capacity = INT32_MAX;
+    if (new_capacity > MAX_ARRAY_CAPACITY) new_capacity = MAX_ARRAY_CAPACITY;
     capacity = (int32_t) new_capacity;
     newData = janet_realloc(old, capacity * sizeof(Janet));
     if (NULL == newData) {
@@ -104,7 +110,7 @@ void janet_array_setcount(JanetArray *array, int32_t count) {
 
 /* Push a value to the top of the array */
 void janet_array_push(JanetArray *array, Janet x) {
-    if (array->count == INT32_MAX) {
+    if (array->count == MAX_ARRAY_CAPACITY) {
         janet_panic("array overflow");
     }
     int32_t newcount = array->count + 1;
@@ -208,7 +214,7 @@ JANET_CORE_FN(cfun_array_push,
               "Returns `arr`.") {
     janet_arity(argc, 1, -1);
     JanetArray *array = janet_getarray(argv, 0);
-    if (INT32_MAX - argc + 1 <= array->count) {
+    if (MAX_ARRAY_CAPACITY - argc + 1 <= array->count) {
         janet_panic("array overflow");
     }
     int32_t newcount = array->count - 1 + argc;
@@ -325,7 +331,7 @@ JANET_CORE_FN(cfun_array_insert,
         janet_panicf("insertion index %d out of range [0,%d]", at, array->count);
     chunksize = (argc - 2) * sizeof(Janet);
     restsize = (array->count - at) * sizeof(Janet);
-    if (INT32_MAX - (argc - 2) < array->count) {
+    if (MAX_ARRAY_CAPACITY - (argc - 2) < array->count) {
         janet_panic("array overflow");
     }
     janet_array_ensure(array, array->count + argc - 2, 2);
