@@ -998,8 +998,8 @@ static void janet_thread_chan_cb(JanetEVGenericMessage msg) {
                 pending.fiber = fiber,
                 pending.sched_id = sched_id;
                 pending.mode = mode;
-                janet_chan_remove_stale(&channel->read_pending);
                 janet_q_push(&channel->read_pending, &pending, sizeof(pending));
+                janet_chan_remove_stale(&channel->read_pending);
                 janet_chan_unlock(channel);
                 return;
             }
@@ -1103,6 +1103,7 @@ static int janet_channel_push_with_lock(JanetChannel *channel, Janet x, int mode
         /* Pending reader */
         if (is_threaded) {
             if (janet_q_push(&channel->items, &x, sizeof(Janet))) {
+                janet_gcroot(janet_wrap_fiber(pending.fiber));
                 janet_chan_unpack(channel, &x, 1);
                 janet_chan_unlock(channel);
                 janet_panicf("channel overflow: %v", x);
