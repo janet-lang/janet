@@ -160,4 +160,88 @@
 (assert (= :ok race-result) "ev/select over a threaded channel does not hang")
 (assert (= race-n (length race-got)) "ev/select over a threaded channel loses no items")
 
+# One writer thread gives 0 .. n-1 and then :done into a threaded channel.
+# The main fiber reads it through ev/select beside a plain channel that a
+# local fiber keeps feeding. A single writer's values should all arrive, in
+# the order given. Each run that does not is reported: whether the reader
+# hung, what it got, and what was in the channel when it stopped and after.
+(defn do-race-experiment
+  [take-only feed n runs]
+
+  (def quiet true)
+
+  (defn trial []
+    (def tc (ev/thread-chan 128))
+    (def pc (ev/chan 128))
+    (var feeding true)
+    (ev/spawn (while feeding (ev/give pc :tick) (ev/sleep feed)))
+    (ev/thread
+      (fn []
+        (for i 0 n
+          (ev/give tc i)
+          (ev/sleep (* 0.005 feed)))
+        (ev/give tc :done))
+      nil :n)
+    (def got @[])
+    (var numbers 0)
+    (var quieted nil)
+    (def hung
+      (try
+        (ev/with-deadline 10
+                          (while (not= :done (last got))
+                            (match (if take-only [:take tc (ev/take tc)] (ev/select tc pc))
+                              [:take c v] (when (= c tc)
+                                            (array/push got v)
+                                            (if (number? v) (++ numbers))))
+                            # QUIET: every value is in, the end marker is not. Stop feeding
+                            # the plain channel, and select on as before.
+                            (when (and quiet feeding (= numbers n) (not= :done (last got)))
+                              (set feeding false)
+                              (set quieted (os/clock :monotonic))))
+                          false)
+        ([_] true)))
+    (def done-after
+      (if (and quieted (not hung)) (- (os/clock :monotonic) quieted)))
+    # What the channel held when the reader stopped, and a moment after.
+    (def held-at-stop (ev/count tc))
+    (set feeding false)
+    (ev/sleep 0.0)
+    (def left @[])
+    (while (pos? (ev/count tc)) (array/push left (ev/take tc)))
+    # A feeder blocked on a full channel sees that feeding is over.
+    (while (pos? (ev/count pc)) (ev/take pc))
+    (def nums (filter number? got))
+    # (tracev nums)
+    @{:hung hung
+      :got (length nums)
+      :in-order (deep= nums (range (length nums)))
+      :done-last (= :done (last got))
+      :held-at-stop held-at-stop
+      :left left
+      :quieted (truthy? quieted)
+      :done-after done-after})
+
+  (def tally @{:wrong 0 :out-of-order 0 :overtaken 0 :hung 0
+               :quieted 0 :recovered 0})
+  (repeat runs
+    (def res (trial))
+    (def overtaken (and (res :done-last) (< (res :got) n)))
+    (def wrong (not (and (not (res :hung)) (res :in-order) (res :done-last)
+                         (= n (res :got)) (empty? (res :left)))))
+    (if wrong (update tally :wrong inc))
+    (unless (res :in-order) (update tally :out-of-order inc))
+    (if overtaken (update tally :overtaken inc))
+    (if (res :hung) (update tally :hung inc))
+    (if (res :quieted) (update tally :quieted inc))
+    (if (res :done-after) (update tally :recovered inc))
+    (assert (not wrong))
+    (assert (zero? (tally :out-of-order)))
+    (assert (zero? (tally :hung)))
+    (assert (res :quieted))))
+
+(do-race-experiment true 0.0001 500 20)
+(do-race-experiment false 0.0001 500 20)
+(do-race-experiment true 0.005 200 10)
+(do-race-experiment false 0.005 200 10)
+
 (end-suite)

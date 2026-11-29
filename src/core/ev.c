@@ -941,73 +941,7 @@ static Janet make_close_result(JanetChannel *channel) {
     return janet_wrap_tuple(janet_tuple_end(tup));
 }
 
-/* Callback to use for scheduling a fiber from another thread. */
-static void janet_thread_chan_cb(JanetEVGenericMessage msg) {
-    uint32_t sched_id = (uint32_t) msg.argi;
-    JanetFiber *fiber = msg.fiber;
-    int mode = msg.tag;
-    JanetChannel *channel = (JanetChannel *) msg.argp;
-    Janet x = msg.argj;
-    janet_chan_lock(channel);
-    if (fiber->sched_id == sched_id) {
-        if (mode == JANET_CP_MODE_CHOICE_READ) {
-            janet_assert(!janet_chan_unpack(channel, &x, 0), "packing error");
-            janet_schedule(fiber, make_read_result(channel, x));
-        } else if (mode == JANET_CP_MODE_CHOICE_WRITE) {
-            janet_schedule(fiber, make_write_result(channel));
-        } else if (mode == JANET_CP_MODE_READ) {
-            janet_assert(!janet_chan_unpack(channel, &x, 0), "packing error");
-            janet_schedule(fiber, x);
-        } else if (mode == JANET_CP_MODE_WRITE) {
-            janet_schedule(fiber, janet_wrap_channel(channel));
-        } else { /* (mode == JANET_CP_MODE_CLOSE) */
-            janet_schedule(fiber, janet_wrap_nil());
-        }
-    } else if (mode != JANET_CP_MODE_CLOSE) {
-        /* Fiber has already been canceled or resumed. */
-        /* Resend event to another waiting thread, depending on mode */
-        int is_read = (mode == JANET_CP_MODE_CHOICE_READ) || (mode == JANET_CP_MODE_READ);
-        if (is_read) {
-            JanetChannelPending reader;
-            int sent = 0;
-            while (!janet_q_pop(&channel->read_pending, &reader, sizeof(reader))) {
-                JanetVM *vm = reader.thread;
-                if (!vm) continue;
-                JanetEVGenericMessage msg;
-                msg.tag = reader.mode;
-                msg.fiber = reader.fiber;
-                msg.argi = (int32_t) reader.sched_id;
-                msg.argp = channel;
-                msg.argj = x;
-                janet_ev_post_event(vm, janet_thread_chan_cb, msg);
-                sent = 1;
-                break;
-            }
-            if (!sent) {
-                if (channel->closed || janet_q_push_head(&channel->items, &x, sizeof(Janet))) {
-                    /* channel is closed or full. Otherwise, keep it. */
-                    janet_chan_unpack(channel, &x, 1);
-                }
-            }
-        } else {
-            JanetChannelPending writer;
-            while (!janet_q_pop(&channel->write_pending, &writer, sizeof(writer))) {
-                JanetVM *vm = writer.thread;
-                if (!vm) continue;
-                JanetEVGenericMessage msg;
-                msg.tag = writer.mode;
-                msg.fiber = writer.fiber;
-                msg.argi = (int32_t) writer.sched_id;
-                msg.argp = channel;
-                msg.argj = janet_wrap_nil();
-                janet_ev_post_event(vm, janet_thread_chan_cb, msg);
-                break;
-            }
-        }
-    }
-    janet_chan_unlock(channel);
-    janet_gcunroot(janet_wrap_fiber(fiber));
-}
+static int janet_channel_pop_with_lock(JanetChannel *channel, Janet *item, int is_choice);
 
 /* Remove pending entries of this thread whose fiber has since been resumed some
  * other way (e.g. by another clause of ev/select), releasing the gc root taken
@@ -1029,6 +963,82 @@ static void janet_chan_remove_stale(JanetQueue *fq) {
             janet_q_push(fq, &pending, sizeof(pending));
         }
     }
+}
+
+/* Callback to use for scheduling a fiber from another thread. */
+static void janet_thread_chan_cb(JanetEVGenericMessage msg) {
+    uint32_t sched_id = (uint32_t) msg.argi;
+    JanetFiber *fiber = msg.fiber;
+    int mode = msg.tag;
+    JanetChannel *channel = (JanetChannel *) msg.argp;
+    janet_chan_lock(channel);
+    if (fiber->sched_id == sched_id) {
+        if (mode == JANET_CP_MODE_CHOICE_READ || mode == JANET_CP_MODE_READ) {
+            Janet x;
+            int got_x = janet_channel_pop_with_lock(channel, &x, 2);
+            if (got_x) {
+                if (mode == JANET_CP_MODE_READ) {
+                    janet_schedule(fiber, x);
+                } else {
+                    janet_schedule(fiber, make_read_result(channel, x));
+                }
+                janet_gcunroot(janet_wrap_fiber(fiber));
+                return;
+            } else {
+                /* Someone else got the item before this thread, so re-add our pending entry */
+                JanetChannelPending pending;
+                pending.thread = &janet_vm;
+                pending.fiber = fiber,
+                pending.sched_id = sched_id;
+                pending.mode = mode;
+                janet_chan_remove_stale(&channel->read_pending);
+                janet_q_push(&channel->read_pending, &pending, sizeof(pending));
+                janet_chan_unlock(channel);
+                return;
+            }
+        } else if (mode == JANET_CP_MODE_CHOICE_WRITE) {
+            janet_schedule(fiber, make_write_result(channel));
+        } else if (mode == JANET_CP_MODE_WRITE) {
+            janet_schedule(fiber, janet_wrap_channel(channel));
+        } else { /* (mode == JANET_CP_MODE_CLOSE) */
+            janet_schedule(fiber, janet_wrap_nil());
+        }
+    } else if (mode != JANET_CP_MODE_CLOSE) {
+        /* Fiber has already been canceled or resumed. */
+        /* Resend event to another waiting thread, depending on mode */
+        int is_read = (mode == JANET_CP_MODE_CHOICE_READ) || (mode == JANET_CP_MODE_READ);
+        if (is_read) {
+            JanetChannelPending reader;
+            while (!janet_q_pop(&channel->read_pending, &reader, sizeof(reader))) {
+                JanetVM *vm = reader.thread;
+                if (!vm) continue;
+                JanetEVGenericMessage msg;
+                msg.tag = reader.mode;
+                msg.fiber = reader.fiber;
+                msg.argi = (int32_t) reader.sched_id;
+                msg.argp = channel;
+                msg.argj = janet_wrap_nil();
+                janet_ev_post_event(vm, janet_thread_chan_cb, msg);
+                break;
+            }
+        } else {
+            JanetChannelPending writer;
+            while (!janet_q_pop(&channel->write_pending, &writer, sizeof(writer))) {
+                JanetVM *vm = writer.thread;
+                if (!vm) continue;
+                JanetEVGenericMessage msg;
+                msg.tag = writer.mode;
+                msg.fiber = writer.fiber;
+                msg.argi = (int32_t) writer.sched_id;
+                msg.argp = channel;
+                msg.argj = janet_wrap_nil();
+                janet_ev_post_event(vm, janet_thread_chan_cb, msg);
+                break;
+            }
+        }
+    }
+    janet_chan_unlock(channel);
+    janet_gcunroot(janet_wrap_fiber(fiber));
 }
 
 /* Push a value to a channel, and return 1 if channel should block, zero otherwise.
@@ -1085,18 +1095,19 @@ static int janet_channel_push_with_lock(JanetChannel *channel, Janet x, int mode
     } else {
         /* Pending reader */
         if (is_threaded) {
+            if (janet_q_push(&channel->items, &x, sizeof(Janet))) {
+                janet_chan_unpack(channel, &x, 1);
+                janet_chan_unlock(channel);
+                janet_panicf("channel overflow: %v", x);
+            }
             JanetVM *vm = reader.thread;
             JanetEVGenericMessage msg;
             msg.tag = reader.mode;
             msg.fiber = reader.fiber;
             msg.argi = (int32_t) reader.sched_id;
             msg.argp = channel;
-            msg.argj = x;
             if (vm) {
                 janet_ev_post_event(vm, janet_thread_chan_cb, msg);
-            } else {
-                /* If no vm to send to, we must clean up (unpack) the packed payload to avoid leak */
-                janet_chan_unpack(channel, &x, 1);
             }
         } else {
             if (reader.mode == JANET_CP_MODE_CHOICE_READ) {
