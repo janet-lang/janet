@@ -166,9 +166,7 @@
 # the order given. Each run that does not is reported: whether the reader
 # hung, what it got, and what was in the channel when it stopped and after.
 (defn do-race-experiment
-  [take-only feed n runs]
-
-  (def quiet true)
+  [take-only feed n runs quiet]
 
   (defn trial []
     (def tc (ev/thread-chan 128))
@@ -237,11 +235,13 @@
     (assert (not wrong))
     (assert (zero? (tally :out-of-order)))
     (assert (zero? (tally :hung)))
-    (assert (res :quieted))))
+    (assert (= quiet (res :quieted)))))
 
-(do-race-experiment true 0.0001 500 20)
-(do-race-experiment false 0.0001 500 20)
-(do-race-experiment true 0.005 200 10)
-(do-race-experiment false 0.005 200 10)
+(do-race-experiment true 0.0001 500 20 true)
+(do-race-experiment false 0.0001 500 20 true)
+(do-race-experiment true 0.005 200 10 true)
+(do-race-experiment false 0.005 200 10 true)
+(do-race-experiment true 0.005 200 10 false)
+(do-race-experiment false 0.005 200 10 false)
 
 (end-suite)
