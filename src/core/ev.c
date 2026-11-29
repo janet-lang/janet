@@ -975,6 +975,13 @@ static void janet_thread_chan_cb(JanetEVGenericMessage msg) {
     if (fiber->sched_id == sched_id) {
         if (mode == JANET_CP_MODE_CHOICE_READ || mode == JANET_CP_MODE_READ) {
             Janet x;
+            if (channel->closed) {
+                x = (mode == JANET_CP_MODE_CHOICE_READ) ? make_close_result(channel) : janet_wrap_nil();
+                janet_schedule(fiber, x);
+                janet_chan_unlock(channel);
+                janet_gcunroot(janet_wrap_fiber(fiber));
+                return;
+            }
             int got_x = janet_channel_pop_with_lock(channel, &x, 2);
             if (got_x) {
                 if (mode == JANET_CP_MODE_READ) {
