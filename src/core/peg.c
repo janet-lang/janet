@@ -1542,7 +1542,13 @@ static uint32_t peg_compile1(Builder *b, Janet peg) {
         }
         case JANET_TABLE: {
             /* Build grammar table */
-            JanetTable *new_grammar = janet_table_clone(janet_unwrap_table(peg));
+            JanetTable *tab = janet_unwrap_table(peg);
+            JanetTable *new_grammar = janet_table(tab->count);
+            for (int32_t i = 0; i < tab->capacity; i++) {
+                if (janet_checktype(tab->data[i].key, JANET_KEYWORD)) {
+                    janet_table_put(new_grammar, tab->data[i].key, tab->data[i].value);
+                }
+            }
             new_grammar->proto = grammar;
             b->grammar = grammar = new_grammar;
             /* Run the main rule */
