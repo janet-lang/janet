@@ -1109,7 +1109,7 @@ static int janet_channel_push_with_lock(JanetChannel *channel, Janet x, int mode
         /* Pending reader */
         if (is_threaded) {
             if (janet_q_push(&channel->items, &x, sizeof(Janet))) {
-                janet_gcroot(janet_wrap_fiber(reader.fiber));
+                janet_q_push_head(&channel->read_pending, &reader, sizeof(reader));
                 janet_chan_unpack(channel, &x, 1);
                 janet_chan_unlock(channel);
                 janet_panicf("channel overflow: %v", x);
