@@ -996,4 +996,19 @@
                      "Z")
                    peg-grow-buf3))
 
+# A table grammar was cloned whole, so entries under non-keyword keys landed in
+# the table the compiler also uses as its rule cache. They were read back as
+# bytecode offsets with no type or range check, so matching jumped past the end
+# of the bytecode.
+(def grammar-int-key (table :main '(* "a" "b") "a" 99999))
+(check-match grammar-int-key "ab" true)
+
+(def grammar-kw-key (table :main '(* "a" "b") "a" :not-a-rule))
+(check-match grammar-kw-key "ab" true)
+
+# Tuple keys are only looked up in the local grammar, so they need it too.
+(def grammar-tuple-key (table :main '(* (any "a") "b")))
+(put grammar-tuple-key '(any "a") 99999)
+(check-match grammar-tuple-key "aab" true)
+
 (end-suite)
