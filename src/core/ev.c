@@ -198,10 +198,16 @@ static JanetTimestamp ts_now(void);
 
 /* Get current timestamp + an interval (millisecond precision) */
 static JanetTimestamp ts_delta(JanetTimestamp ts, double delta) {
-    if (isinf(delta)) {
+    if (isinf(delta) || delta < 0) {
         return delta < 0 ? ts : INT64_MAX;
     }
-    ts += (int64_t)round(delta * 1000);
+    JanetTimestamp increment = (int64_t)round(delta * 1000);
+    JanetTimestamp headroom = INT64_MAX - ts;
+    if (increment > headroom) {
+        ts = INT64_MAX;
+    } else {
+        ts += increment;
+    }
     return ts;
 }
 
