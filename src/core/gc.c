@@ -47,10 +47,16 @@ static void janet_mark_abstract(void *adata);
 /* Local state that is only temporary for gc */
 static JANET_THREAD_LOCAL uint32_t depth = JANET_RECURSION_GUARD;
 static JANET_THREAD_LOCAL size_t orig_rootcount;
+static JANET_THREAD_LOCAL size_t live_bytes;
 
 /* Hint to the GC that we may need to collect */
 void janet_gcpressure(size_t s) {
     janet_vm.next_collection += s;
+}
+
+/* Report memory held outside GC heap when marking abstract type */
+void janet_gclive(size_t s) {
+    live_bytes += s;
 }
 
 /* Mark a value */
@@ -97,11 +103,20 @@ void janet_mark(Janet x) {
 }
 
 static void janet_mark_string(const uint8_t *str) {
-    janet_gc_mark(janet_string_head(str));
+    JanetStringHead *head = janet_string_head(str);
+    if (janet_gc_reachable(head))
+        return;
+    janet_gc_mark(head);
+    live_bytes += sizeof(JanetStringHead) + (size_t) head->length + 1;
 }
 
 static void janet_mark_buffer(JanetBuffer *buffer) {
+    if (janet_gc_reachable(buffer))
+        return;
     janet_gc_mark(buffer);
+    live_bytes += sizeof(JanetBuffer);
+    if (!(buffer->gc.flags & JANET_BUFFER_FLAG_NO_REALLOC))
+        live_bytes += (size_t) buffer->capacity;
 }
 
 static void janet_mark_abstract(void *adata) {
@@ -116,6 +131,7 @@ static void janet_mark_abstract(void *adata) {
     if (janet_gc_reachable(janet_abstract_head(adata)))
         return;
     janet_gc_mark(janet_abstract_head(adata));
+    live_bytes += sizeof(JanetAbstractHead) + janet_abstract_size(adata);
     if (janet_abstract_head(adata)->type->gcmark) {
         janet_abstract_head(adata)->type->gcmark(adata, janet_abstract_size(adata));
     }
@@ -164,6 +180,7 @@ static void janet_mark_array(JanetArray *array) {
     if (janet_gc_reachable(array))
         return;
     janet_gc_mark(array);
+    live_bytes += sizeof(JanetArray) + (size_t) array->capacity * sizeof(Janet);
     if (janet_gc_type((JanetGCObject *) array) == JANET_MEMORY_ARRAY) {
         janet_mark_many(array->data, array->count);
     }
@@ -174,6 +191,7 @@ recur: /* Manual tail recursion */
     if (janet_gc_reachable(table))
         return;
     janet_gc_mark(table);
+    live_bytes += sizeof(JanetTable) + (size_t) table->capacity * sizeof(JanetKV);
     enum JanetMemoryType memtype = janet_gc_type(table);
     if (memtype == JANET_MEMORY_TABLE_WEAKK) {
         janet_mark_values(table->data, table->capacity);
@@ -194,6 +212,7 @@ recur:
     if (janet_gc_reachable(janet_struct_head(st)))
         return;
     janet_gc_mark(janet_struct_head(st));
+    live_bytes += sizeof(JanetStructHead) + (size_t) janet_struct_capacity(st) * sizeof(JanetKV);
     janet_mark_kvs(st, janet_struct_capacity(st));
     st = janet_struct_proto(st);
     if (st) goto recur;
@@ -203,6 +222,7 @@ static void janet_mark_tuple(const Janet *tuple) {
     if (janet_gc_reachable(janet_tuple_head(tuple)))
         return;
     janet_gc_mark(janet_tuple_head(tuple));
+    live_bytes += sizeof(JanetTupleHead) + (size_t) janet_tuple_length(tuple) * sizeof(Janet);
     janet_mark_many(tuple, janet_tuple_length(tuple));
 }
 
@@ -211,6 +231,7 @@ static void janet_mark_funcenv(JanetFuncEnv *env) {
     if (janet_gc_reachable(env))
         return;
     janet_gc_mark(env);
+    live_bytes += sizeof(JanetFuncEnv);
     /* If closure env references a dead fiber, we can just copy out the stack frame we need so
      * we don't need to keep around the whole dead fiber. */
     janet_env_maybe_detach(env);
@@ -219,6 +240,7 @@ static void janet_mark_funcenv(JanetFuncEnv *env) {
         janet_mark_fiber(env->as.fiber);
     } else {
         /* Not on stack */
+        live_bytes += (size_t) env->length * sizeof(Janet);
         janet_mark_many(env->as.values, env->length);
     }
 }
@@ -229,6 +251,10 @@ static void janet_mark_funcdef(JanetFuncDef *def) {
     if (janet_gc_reachable(def))
         return;
     janet_gc_mark(def);
+    live_bytes += sizeof(JanetFuncDef)
+                  + (size_t) def->bytecode_length * sizeof(uint32_t)
+                  + (size_t) def->constants_length * sizeof(Janet)
+                  + (size_t) def->defs_length * sizeof(JanetFuncDef *);
     janet_mark_many(def->constants, def->constants_length);
     for (i = 0; i < def->defs_length; ++i) {
         janet_mark_funcdef(def->defs[i]);
@@ -251,9 +277,11 @@ static void janet_mark_function(JanetFunction *func) {
     if (janet_gc_reachable(func))
         return;
     janet_gc_mark(func);
+    live_bytes += sizeof(JanetFunction);
     if (NULL != func->def) {
         /* this should always be true, except if function is only partially constructed */
         numenvs = func->def->environments_length;
+        live_bytes += (size_t) numenvs * sizeof(JanetFuncEnv *);
         for (i = 0; i < numenvs; ++i) {
             janet_mark_funcenv(func->envs[i]);
         }
@@ -268,6 +296,7 @@ recur:
     if (janet_gc_reachable(fiber))
         return;
     janet_gc_mark(fiber);
+    live_bytes += sizeof(JanetFiber) + (size_t) fiber->capacity * sizeof(Janet);
 
     janet_mark(fiber->last_value);
 
@@ -580,14 +609,7 @@ void janet_collect(void) {
     if (janet_vm.gc_suspend) return;
     depth = JANET_RECURSION_GUARD;
     janet_vm.gc_mark_phase = 1;
-    /* Try to prevent many major collections back to back.
-     * A full collection will take O(janet_vm.block_count) time.
-     * If we have a large heap, make sure our interval is not too
-     * small so we won't make many collections over it. This is just a
-     * heuristic for automatically changing the gc interval */
-    if (janet_vm.block_count * 8 > janet_vm.gc_interval) {
-        janet_vm.gc_interval = janet_vm.block_count * sizeof(JanetGCObject);
-    }
+    live_bytes = 0;
     orig_rootcount = janet_vm.root_count;
 #ifdef JANET_EV
     janet_ev_mark();
@@ -607,7 +629,17 @@ void janet_collect(void) {
     janet_vm.gc_mark_phase = 0;
     janet_sweep();
     janet_vm.next_collection = 0;
+    janet_vm.gc_live_bytes = live_bytes;
+    janet_gc_update_threshold();
     janet_free_all_scratch();
+}
+
+/* Garbage collection costs more as heap size grows, so wait
+ * until as many bytes get allocated as are live
+ * so collection's a constant fraction of allocation time. */
+void janet_gc_update_threshold(void) {
+    size_t t = janet_vm.gc_live_bytes;
+    janet_vm.gc_threshold = t > janet_vm.gc_interval ? t : janet_vm.gc_interval;
 }
 
 /* Add a root value to the GC. This prevents the GC from removing a value
