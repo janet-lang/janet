@@ -1952,6 +1952,8 @@ JANET_API int janet_gcunrootall(Janet root);
 
 /* Hint to the collector that memory of size s was just allocated to help it better understand when to free memory. */
 JANET_API void janet_gcpressure(size_t s);
+/* Report memory held outside the GC heap while marking an abstract type */
+JANET_API void janet_gclive(size_t s);
 
 /* Functions */
 JANET_API JanetFuncDef *janet_funcdef_alloc(void);

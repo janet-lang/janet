@@ -54,6 +54,11 @@ void janet_gcpressure(size_t s) {
     janet_vm.next_collection += s;
 }
 
+/* Report memory held outside GC heap when marking abstract type */
+void janet_gclive(size_t s) {
+    live_bytes += s;
+}
+
 /* Mark a value */
 void janet_mark(Janet x) {
     if (depth) {
