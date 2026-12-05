@@ -300,15 +300,6 @@ int janet_equals(Janet x, Janet y) {
     return janet_equals_leaf(x, y);
 }
 
-static uint64_t murmur64(uint64_t h) {
-    h ^= h >> 33;
-    h *= 0xff51afd7ed558ccdUL;
-    h ^= h >> 33;
-    h *= 0xc4ceb9fe1a85ec53UL;
-    h ^= h >> 33;
-    return h;
-}
-
 /* Computes a hash value for a function */
 int32_t janet_hash(Janet x) {
     int32_t hash = 0;
@@ -339,7 +330,7 @@ int32_t janet_hash(Janet x) {
             } as;
             as.d = janet_unwrap_number(x);
             as.d += 0.0; /* normalize negative 0 */
-            as.u = murmur64(as.u);
+            as.u = janet_murmur64(as.u);
             uint32_t hi = (uint32_t)(as.u >> 32);
             hash = (int32_t)hi;
             break;
@@ -356,7 +347,7 @@ int32_t janet_hash(Janet x) {
         default:
             if (sizeof(double) == sizeof(void *)) {
                 /* Assuming 8 byte pointer (8 byte aligned) */
-                uint64_t i = murmur64(janet_u64(x));
+                uint64_t i = janet_murmur64(janet_u64(x));
                 hash = (int32_t)(i >> 32);
             } else {
                 /* Assuming 4 byte pointer (or smaller) */

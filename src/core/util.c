@@ -123,6 +123,16 @@ uint32_t janet_hash_mix(uint32_t input, uint32_t more) {
     return input ^ (0x9e3779b9 + (mix1 << 6) + (mix1 >> 2));
 }
 
+/* MurmurHash3's finalizer step (64bit) */
+uint64_t janet_murmur64(uint64_t h) {
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+    h *= 0xc4ceb9fe1a85ec53ULL;
+    h ^= h >> 33;
+    return h;
+}
+
 #ifndef JANET_PRF
 
 /* hash for strings, symbols and keywords */
@@ -147,13 +157,9 @@ int32_t janet_string_calchash(const uint8_t *str, int32_t len) {
     } else if (r > 0) {
         /* xxHash approach uses bits 16-23 for first, 24-31 for middle,  0-7 for last
          * then length at bits 8-15. [b:24..31][a:16..23][r:8..15][c:0..7] */
-        tail = ((uint64_t) str[i] << 16) | ((uint64_t) str[i + r / 2] << 24) | str[i + r - 1] | ((uint64_t) r << 8);    }
-    /* murmur3's finalizer step */
-    hash = (hash ^ tail) * 0xff51afd7ed558ccdULL;
-    hash ^= hash >> 33;
-    hash *= 0xc4ceb9fe1a85ec53ULL;
-    hash ^= hash >> 33;
-    return (int32_t) hash;
+        tail = ((uint64_t) str[i] << 16) | ((uint64_t) str[i + r / 2] << 24) | str[i + r - 1] | ((uint64_t) r << 8);
+    }
+    return (int32_t) janet_murmur64(hash ^ tail);
 }
 
 #else
