@@ -125,13 +125,34 @@ uint32_t janet_hash_mix(uint32_t input, uint32_t more) {
 
 #ifndef JANET_PRF
 
+/* hash for strings, symbols and keywords */
 int32_t janet_string_calchash(const uint8_t *str, int32_t len) {
-    if (NULL == str || len == 0) return 5381;
-    const uint8_t *end = str + len;
-    uint32_t hash = 5381;
-    while (str < end)
-        hash = (hash << 5) + hash + *str++;
-    hash = janet_hash_mix(hash, (uint32_t) len);
+    uint64_t hash = 0x9e3779b97f4a7c15ULL * ((uint64_t) len + 1);
+    int32_t i = 0;
+    for (; len - i >= 8; i += 8) {
+        uint64_t word;
+        memcpy(&word, str + i, 8);
+        hash += word * 0xc2b2ae3d27d4eb4fULL;
+        hash = (hash << 31) | (hash >> 33);
+        hash *= 0x9e3779b185ebca87ULL;
+    }
+    /* So short strings stay fast, load 0-7 bytes in 2 overlapping loads */
+    uint64_t tail = 0;
+    int32_t r = len - i;
+    if (r >= 4) {
+        uint32_t lo, hi;
+        memcpy(&lo, str + i, 4);
+        memcpy(&hi, str + i + r - 4, 4);
+        tail = ((uint64_t) hi << 32) | lo;
+    } else if (r > 0) {
+        /* xxHash approach uses bits 16-23 for first, 24-31 for middle,  0-7 for last
+         * then length at bits 8-15. [b:24..31][a:16..23][r:8..15][c:0..7] */
+        tail = ((uint64_t) str[i] << 16) | ((uint64_t) str[i + r / 2] << 24) | str[i + r - 1] | ((uint64_t) r << 8);    }
+    /* murmur3's finalizer step */
+    hash = (hash ^ tail) * 0xff51afd7ed558ccdULL;
+    hash ^= hash >> 33;
+    hash *= 0xc4ceb9fe1a85ec53ULL;
+    hash ^= hash >> 33;
     return (int32_t) hash;
 }
 
