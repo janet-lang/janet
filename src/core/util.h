@@ -66,7 +66,7 @@
 
 /* Utils */
 uint32_t janet_hash_mix(uint32_t input, uint32_t more);
-uint64_t janet_murmur64(uint64_t h);
+int32_t janet_hash_u64(uint64_t h);
 
 #define janet_maphash(cap, hash) ((uint32_t)(hash) & (cap - 1))
 

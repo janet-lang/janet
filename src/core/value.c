@@ -330,9 +330,7 @@ int32_t janet_hash(Janet x) {
             } as;
             as.d = janet_unwrap_number(x);
             as.d += 0.0; /* normalize negative 0 */
-            as.u = janet_murmur64(as.u);
-            uint32_t hi = (uint32_t)(as.u >> 32);
-            hash = (int32_t)hi;
+            hash = janet_hash_u64(as.u);
             break;
         }
         case JANET_ABSTRACT: {
@@ -347,8 +345,7 @@ int32_t janet_hash(Janet x) {
         default:
             if (sizeof(double) == sizeof(void *)) {
                 /* 8 byte pointer (murmur handles alignment) */
-                uint64_t i = janet_murmur64(janet_u64(x));
-                hash = (int32_t)(i >> 32);
+                hash = janet_hash_u64(janet_u64(x));
             } else {
                 /* 4 byte (or smaller) pointers Fibonacci hash, rotate for alignment */
                 uintptr_t diff = (uintptr_t) janet_unwrap_pointer(x);

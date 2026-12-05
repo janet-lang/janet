@@ -124,14 +124,14 @@ uint32_t janet_hash_mix(uint32_t input, uint32_t more) {
     return input ^ (0x9e3779b9 + (mix1 << 6) + (mix1 >> 2));
 }
 
-/* MurmurHash3's finalizer step (64bit) */
-uint64_t janet_murmur64(uint64_t h) {
+/* Hash 64 bits into 32 with MurmurHash3's finalizer step, then high half */
+int32_t janet_hash_u64(uint64_t h) {
     h ^= h >> 33;
     h *= 0xff51afd7ed558ccdULL;
     h ^= h >> 33;
     h *= 0xc4ceb9fe1a85ec53ULL;
     h ^= h >> 33;
-    return h;
+    return (int32_t)(h >> 32);
 }
 
 #ifndef JANET_PRF
@@ -160,7 +160,7 @@ int32_t janet_string_calchash(const uint8_t *str, int32_t len) {
          * then length at bits 8-15. [b:24..31][a:16..23][r:8..15][c:0..7] */
         tail = ((uint64_t) str[i] << 16) | ((uint64_t) str[i + r / 2] << 24) | str[i + r - 1] | ((uint64_t) r << 8);
     }
-    return (int32_t) janet_murmur64(hash ^ tail);
+    return janet_hash_u64(hash ^ tail);
 }
 
 #else
@@ -287,14 +287,8 @@ int32_t janet_array_calchash(const Janet *array, int32_t len) {
 
 /* Computes hash for struct's key value pairs */
 int32_t janet_kv_calchash(const JanetKV *kvs, int32_t len) {
-    const JanetKV *end = kvs + len;
-    uint32_t hash = 33;
-    while (kvs < end) {
-        hash = janet_hash_mix(hash, janet_hash(kvs->key));
-        hash = janet_hash_mix(hash, janet_hash(kvs->value));
-        kvs++;
-    }
-    return (int32_t) hash;
+    /* Since JanetKV is just 2 Janets, hash them together */
+    return janet_array_calchash((const Janet *) kvs, 2 * len);
 }
 
 /* Calculate next power of 2. May overflow. If n < 0,

@@ -46,7 +46,7 @@ static int32_t janet_int64_hash(void *p1, size_t size) {
     (void) size;
     uint64_t x;
     memcpy(&x, p1, sizeof(x));
-    return (int32_t)(janet_murmur64(x) >> 32);
+    return janet_hash_u64(x);
 }
 
 static int janet_int64_compare(void *p1, void *p2) {
