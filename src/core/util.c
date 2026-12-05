@@ -118,6 +118,7 @@ const char *const janet_status_names[16] = {
     "alive"
 };
 
+/* Mix 2 hashes together, used for tuples and structs */
 uint32_t janet_hash_mix(uint32_t input, uint32_t more) {
     uint32_t mix1 = (more + 0x9e3779b9 + (input << 6) + (input >> 2));
     return input ^ (0x9e3779b9 + (mix1 << 6) + (mix1 >> 2));
@@ -284,7 +285,7 @@ int32_t janet_array_calchash(const Janet *array, int32_t len) {
     return (int32_t) hash;
 }
 
-/* Computes hash of an array of values */
+/* Computes hash for struct's key value pairs */
 int32_t janet_kv_calchash(const JanetKV *kvs, int32_t len) {
     const JanetKV *end = kvs + len;
     uint32_t hash = 33;

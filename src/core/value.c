@@ -300,7 +300,7 @@ int janet_equals(Janet x, Janet y) {
     return janet_equals_leaf(x, y);
 }
 
-/* Computes a hash value for a function */
+/* Computes a hash value for any Janet value */
 int32_t janet_hash(Janet x) {
     int32_t hash = 0;
     switch (janet_type(x)) {
@@ -346,11 +346,11 @@ int32_t janet_hash(Janet x) {
         /* fallthrough */
         default:
             if (sizeof(double) == sizeof(void *)) {
-                /* Assuming 8 byte pointer (8 byte aligned) */
+                /* 8 byte pointer (murmur handles alignment) */
                 uint64_t i = janet_murmur64(janet_u64(x));
                 hash = (int32_t)(i >> 32);
             } else {
-                /* Assuming 4 byte pointer (or smaller) */
+                /* 4 byte (or smaller) pointers Fibonacci hash, rotate for alignment */
                 uintptr_t diff = (uintptr_t) janet_unwrap_pointer(x);
                 uint32_t hilo = (uint32_t) diff * 2654435769u;
                 hash = (int32_t)((hilo << 16) | (hilo >> 16));
