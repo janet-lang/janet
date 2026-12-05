@@ -67,4 +67,7 @@ enum JanetMemoryType {
  * and then call when janet_enablegc when it is initialized and reachable by the gc (on the JANET stack) */
 void *janet_gcalloc(enum JanetMemoryType type, size_t size);
 
+/* Recompute allocation threshold for next collection */
+void janet_gc_update_threshold(void);
+
 #endif

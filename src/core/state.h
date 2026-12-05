@@ -138,6 +138,8 @@ struct JanetVM {
     void *blocks;
     void *weak_blocks;
     size_t gc_interval;
+    size_t gc_threshold;
+    size_t gc_live_bytes;
     size_t next_collection;
     size_t block_count;
     int gc_suspend;

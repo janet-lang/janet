@@ -91,7 +91,7 @@
 
 /* Next instruction variations */
 #define maybe_collect() do {\
-    if (janet_vm.next_collection >= janet_vm.gc_interval) janet_collect(); } while (0)
+    if (janet_vm.next_collection >= janet_vm.gc_threshold) janet_collect(); } while (0)
 #define vm_checkgc_next() maybe_collect(); vm_next()
 #define vm_pcnext() pc++; vm_next()
 #define vm_checkgc_pcnext() maybe_collect(); vm_pcnext()
@@ -1752,6 +1752,8 @@ int janet_init(void) {
     janet_vm.weak_blocks = NULL;
     janet_vm.next_collection = 0;
     janet_vm.gc_interval = 0x400000;
+    janet_vm.gc_threshold = janet_vm.gc_interval;
+    janet_vm.gc_live_bytes = 0;
     janet_vm.block_count = 0;
     janet_vm.gc_mark_phase = 0;
 
