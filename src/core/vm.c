@@ -114,8 +114,14 @@
 #ifdef JANET_NO_INTERPRETER_INTERRUPT
 #define vm_maybe_auto_suspend(COND)
 #else
+/* Checked on all calls & backward jump, so avoid func call where compiler allows */
+#if defined(__GNUC__) && !defined(JANET_USE_STDATOMIC) && !defined(JANET_PLAN9)
+#define vm_load_relaxed(x) __atomic_load_n((x), __ATOMIC_RELAXED)
+#else
+#define vm_load_relaxed(x) janet_atomic_load_relaxed(x)
+#endif
 #define vm_maybe_auto_suspend(COND) do { \
-    if ((COND) && janet_atomic_load_relaxed(&janet_vm.auto_suspend)) { \
+    if ((COND) && vm_load_relaxed(&janet_vm.auto_suspend)) { \
         fiber->flags |= (JANET_FIBER_RESUME_NO_USEVAL | JANET_FIBER_RESUME_NO_SKIP); \
         vm_return(JANET_SIGNAL_INTERRUPT, janet_wrap_nil()); \
     } \
