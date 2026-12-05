@@ -118,12 +118,6 @@ const char *const janet_status_names[16] = {
     "alive"
 };
 
-/* Mix 2 hashes together, used for tuples and structs */
-uint32_t janet_hash_mix(uint32_t input, uint32_t more) {
-    uint32_t mix1 = (more + 0x9e3779b9 + (input << 6) + (input >> 2));
-    return input ^ (0x9e3779b9 + (mix1 << 6) + (mix1 >> 2));
-}
-
 /* Hash 64 bits into 32 with MurmurHash3's finalizer step, then high half */
 int32_t janet_hash_u64(uint64_t h) {
     h ^= h >> 33;
@@ -277,18 +271,13 @@ int32_t janet_string_calchash(const uint8_t *str, int32_t len) {
 
 /* Computes hash of an array of values */
 int32_t janet_array_calchash(const Janet *array, int32_t len) {
-    const Janet *end = array + len;
     uint32_t hash = 33;
-    while (array < end) {
-        hash = janet_hash_mix(hash, janet_hash(*array++));
+    for (int32_t i = 0; i < len; i++) {
+        uint32_t more = (uint32_t) janet_hash(array[i]);
+        uint32_t mix1 = more + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+        hash ^= 0x9e3779b9 + (mix1 << 6) + (mix1 >> 2);
     }
     return (int32_t) hash;
-}
-
-/* Computes hash for struct's key value pairs */
-int32_t janet_kv_calchash(const JanetKV *kvs, int32_t len) {
-    /* Since JanetKV is just 2 Janets, hash them together */
-    return janet_array_calchash((const Janet *) kvs, 2 * len);
 }
 
 /* Calculate next power of 2. May overflow. If n < 0,
