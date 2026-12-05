@@ -814,6 +814,43 @@ JANET_API Janet janet_nanbox_from_cpointer(const void *p, uint64_t tagmask);
 JANET_API Janet janet_nanbox_from_double(double d);
 JANET_API Janet janet_nanbox_from_bits(uint64_t bits);
 
+/* As modules can't inline calls into libjanet, they get inline copies. Exported are for ABI */
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L)
+#define JANET_NANBOX_INLINE static inline
+#elif defined(_MSC_VER)
+#define JANET_NANBOX_INLINE static __inline
+#endif
+
+#ifdef JANET_NANBOX_INLINE
+JANET_NANBOX_INLINE void *janet_nanbox_to_pointer_inline(Janet x) {
+    x.i64 &= JANET_NANBOX_PAYLOADBITS;
+    x.u64 <<= JANET_NANBOX_64_POINTER_SHIFT;
+    return x.pointer;
+}
+JANET_NANBOX_INLINE Janet janet_nanbox_from_cpointer_inline(const void *p, uint64_t tagmask) {
+    Janet ret;
+    ret.pointer = (void *) p;
+    ret.u64 >>= JANET_NANBOX_64_POINTER_SHIFT;
+    ret.u64 |= tagmask;
+    return ret;
+}
+JANET_NANBOX_INLINE Janet janet_nanbox_from_double_inline(double d) {
+    Janet ret;
+    ret.number = d;
+    return ret;
+}
+JANET_NANBOX_INLINE Janet janet_nanbox_from_bits_inline(uint64_t bits) {
+    Janet ret;
+    ret.u64 = bits;
+    return ret;
+}
+#define janet_nanbox_to_pointer(x) janet_nanbox_to_pointer_inline(x)
+#define janet_nanbox_from_pointer(p, t) janet_nanbox_from_cpointer_inline((p), (t))
+#define janet_nanbox_from_cpointer(p, t) janet_nanbox_from_cpointer_inline((p), (t))
+#define janet_nanbox_from_double(d) janet_nanbox_from_double_inline(d)
+#define janet_nanbox_from_bits(b) janet_nanbox_from_bits_inline(b)
+#endif
+
 #define janet_truthy(x) \
     (!janet_checktype((x), JANET_NIL) && \
      (!janet_checktype((x), JANET_BOOLEAN) || ((x).u64 & 0x1)))
