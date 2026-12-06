@@ -118,21 +118,43 @@ const char *const janet_status_names[16] = {
     "alive"
 };
 
-uint32_t janet_hash_mix(uint32_t input, uint32_t more) {
-    uint32_t mix1 = (more + 0x9e3779b9 + (input << 6) + (input >> 2));
-    return input ^ (0x9e3779b9 + (mix1 << 6) + (mix1 >> 2));
+/* Hash 64 bits into 32 with MurmurHash3's finalizer step, then high half */
+int32_t janet_hash_u64(uint64_t h) {
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+    h *= 0xc4ceb9fe1a85ec53ULL;
+    h ^= h >> 33;
+    return (int32_t)(h >> 32);
 }
 
 #ifndef JANET_PRF
 
+/* hash for strings, symbols and keywords */
 int32_t janet_string_calchash(const uint8_t *str, int32_t len) {
-    if (NULL == str || len == 0) return 5381;
-    const uint8_t *end = str + len;
-    uint32_t hash = 5381;
-    while (str < end)
-        hash = (hash << 5) + hash + *str++;
-    hash = janet_hash_mix(hash, (uint32_t) len);
-    return (int32_t) hash;
+    uint64_t hash = 0x9e3779b97f4a7c15ULL * ((uint64_t) len + 1);
+    int32_t i = 0;
+    for (; len - i >= 8; i += 8) {
+        uint64_t word;
+        memcpy(&word, str + i, 8);
+        hash += word * 0xc2b2ae3d27d4eb4fULL;
+        hash = (hash << 31) | (hash >> 33);
+        hash *= 0x9e3779b185ebca87ULL;
+    }
+    /* So short strings stay fast, load 0-7 bytes in 2 overlapping loads */
+    uint64_t tail = 0;
+    int32_t r = len - i;
+    if (r >= 4) {
+        uint32_t lo, hi;
+        memcpy(&lo, str + i, 4);
+        memcpy(&hi, str + i + r - 4, 4);
+        tail = ((uint64_t) hi << 32) | lo;
+    } else if (r > 0) {
+        /* xxHash approach uses bits 16-23 for first, 24-31 for middle,  0-7 for last
+         * then length at bits 8-15. [b:24..31][a:16..23][r:8..15][c:0..7] */
+        tail = ((uint64_t) str[i] << 16) | ((uint64_t) str[i + r / 2] << 24) | str[i + r - 1] | ((uint64_t) r << 8);
+    }
+    return janet_hash_u64(hash ^ tail);
 }
 
 #else
@@ -249,24 +271,13 @@ int32_t janet_string_calchash(const uint8_t *str, int32_t len) {
 
 /* Computes hash of an array of values */
 int32_t janet_array_calchash(const Janet *array, int32_t len) {
-    const Janet *end = array + len;
-    uint32_t hash = 33;
-    while (array < end) {
-        hash = janet_hash_mix(hash, janet_hash(*array++));
+    uint64_t hash = 0xc2b2ae3d27d4eb4fULL * ((uint64_t) len + 1);
+    for (int32_t i = 0; i < len; i++) {
+        hash += (uint32_t) janet_hash(array[i]) * 0xc2b2ae3d27d4eb4fULL;
+        hash = (hash << 31) | (hash >> 33);
+        hash *= 0x9e3779b185ebca87ULL;
     }
-    return (int32_t) hash;
-}
-
-/* Computes hash of an array of values */
-int32_t janet_kv_calchash(const JanetKV *kvs, int32_t len) {
-    const JanetKV *end = kvs + len;
-    uint32_t hash = 33;
-    while (kvs < end) {
-        hash = janet_hash_mix(hash, janet_hash(kvs->key));
-        hash = janet_hash_mix(hash, janet_hash(kvs->value));
-        kvs++;
-    }
-    return (int32_t) hash;
+    return janet_hash_u64(hash);
 }
 
 /* Calculate next power of 2. May overflow. If n < 0,

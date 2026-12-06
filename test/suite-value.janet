@@ -68,5 +68,39 @@
 # issue #928 - d7ea122cf
 (assert (= (hash 0) (hash (* -1 0))) "hash -0 same as hash 0")
 
+# PR #1958
+(let [rng (math/rng 1958)
+      distinct-hashes? (fn [xs] (= (length xs) (length (distinct (map hash xs)))))
+      samples (seq [n :range [0 41]] (string (math/rng-buffer rng n)))]
+  (each s samples
+    (assert (= (hash s)
+               (hash (string/slice (string "_" s) 1))
+               (hash (string (string/slice s 0 (div (length s) 2)) (string/slice s (div (length s) 2))))
+               (hash (freeze (buffer s))))
+            (string "equal strings hash equal, length " (length s))))
+  (assert (distinct-hashes? [[] "" {} @{} @[] nil]) "empty types have different hashes")
+  # keyword/slice hashes bytes in place, so this hashes from every alignment
+  (each s samples
+    (assert (all |(= (keyword s) (keyword/slice (string (string/repeat "_" $) s) $)) (range 8))
+            (string "keywords intern from unaligned bytes, length " (length s))))
+  (let [t (tabseq [s :in samples] s (length s))]
+    (assert (all |(= (length $) (get t (string/slice (string "_" $) 1))) samples)
+            "table finds string keys by equal strings"))
+  (each s (drop 1 samples)
+    (assert (distinct-hashes? [s ;(seq [i :range [0 (length s)] bit :range [0 8]]
+                                   (string (put (buffer s) i (bxor (s i) (blshift 1 bit)))))])
+            (string "every bit flip changes hash, length " (length s))))
+  # tail is zero padded, so only length distinguishes trailing zero bytes
+  (assert (distinct-hashes? (seq [n :range [0 41]] (string/repeat "\0" n))) "zero byte runs")
+  (assert (distinct-hashes? (seq [n :range [0 41]] (string/repeat "a" n))) "same byte runs")
+  (assert (distinct-hashes? ["a" "aac"]) "length vs last byte")
+  (assert (distinct-hashes? ["aaaa" "`aaaa"]) "length vs first byte")
+  (assert (= (hash {:a 1 "b" [2 3]}) (hash (struct "b" (tuple 2 3) :a 1))) "struct hash ignores construction order")
+  (assert (= (hash (struct/with-proto {:p 1} :a 1 :b 2)) (hash (struct/with-proto {:p 1} :b 2 :a 1)))
+          "struct with proto hash ignores construction order")
+  (assert (= (hash [1 "x" :y]) (hash '(1 "x" :y))) "bracket and paren tuples hash equal")
+  (assert (= (hash (int/s64 -5)) (hash (int/s64 "-5"))) "equal s64 hash equal")
+  (assert (= (hash (int/u64 "18446744073709551615")) (hash (int/u64 "0xffffffffffffffff"))) "equal u64 hash equal"))
+
 (end-suite)
 

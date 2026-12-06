@@ -143,7 +143,7 @@ const JanetKV *janet_struct_end(JanetKV *st) {
         janet_struct_proto(newst) = janet_struct_proto(st);
         st = newst;
     }
-    janet_struct_hash(st) = janet_kv_calchash(st, janet_struct_capacity(st));
+    janet_struct_hash(st) = janet_array_calchash((const Janet *) st, 2 * janet_struct_capacity(st));
     if (janet_struct_proto(st)) {
         janet_struct_hash(st) += 2654435761u * janet_struct_hash(janet_struct_proto(st));
     }

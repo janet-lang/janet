@@ -44,8 +44,9 @@ static Janet janet_uint64_next(void *p, Janet key);
 
 static int32_t janet_int64_hash(void *p1, size_t size) {
     (void) size;
-    int32_t *words = p1;
-    return words[0] ^ words[1];
+    uint64_t x;
+    memcpy(&x, p1, sizeof(x));
+    return janet_hash_u64(x);
 }
 
 static int janet_int64_compare(void *p1, void *p2) {
