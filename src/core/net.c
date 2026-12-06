@@ -703,6 +703,7 @@ JANET_CORE_FN(cfun_net_socket,
               "keyword, either `:stream` (usually TCP), or `:datagram` "
               "(usually UDP). The default is `:stream`. `address-family` "
               "should be `:ipv4` or `:ipv6`.") {
+    janet_sandbox_assert(JANET_SANDBOX_NET_CONNECT);
     janet_arity(argc, 0, 2);
 
     int socktype = janet_get_sockettype(argv, argc, 0);

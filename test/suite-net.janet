@@ -60,5 +60,15 @@
         (assert (if ok (tuple? res) (= "unknown address family" res))
                 "unnamed unix datagram sender unpack")))))
 
+# net/socket hands out a live kernel socket, so it has to be gated by the net
+# sandbox like net/connect and net/listen are. Without the gate, (sandbox :net)
+# still allows (net/setsockopt (net/socket :datagram) :ip-add-membership ...),
+# which joins a multicast group. A sandbox cannot be lifted again, so these run
+# last in the suite.
+(sandbox :net)
+(assert-error-value "net/socket is gated by the net sandbox"
+                    "operation forbidden by sandbox" (net/socket))
+(assert-error-value "net/socket :datagram is gated by the net sandbox"
+                    "operation forbidden by sandbox" (net/socket :datagram :ipv4))
 
 (end-suite)
