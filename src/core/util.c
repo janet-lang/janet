@@ -271,13 +271,13 @@ int32_t janet_string_calchash(const uint8_t *str, int32_t len) {
 
 /* Computes hash of an array of values */
 int32_t janet_array_calchash(const Janet *array, int32_t len) {
-    uint32_t hash = 33;
+    uint64_t hash = 0xc2b2ae3d27d4eb4fULL * ((uint64_t) len + 1);
     for (int32_t i = 0; i < len; i++) {
-        uint32_t more = (uint32_t) janet_hash(array[i]);
-        uint32_t mix1 = more + 0x9e3779b9 + (hash << 6) + (hash >> 2);
-        hash ^= 0x9e3779b9 + (mix1 << 6) + (mix1 >> 2);
+        hash += (uint32_t) janet_hash(array[i]) * 0xc2b2ae3d27d4eb4fULL;
+        hash = (hash << 31) | (hash >> 33);
+        hash *= 0x9e3779b185ebca87ULL;
     }
-    return (int32_t) hash;
+    return janet_hash_u64(hash);
 }
 
 /* Calculate next power of 2. May overflow. If n < 0,
