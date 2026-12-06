@@ -208,6 +208,27 @@
 (parser/consume p4 `")`)
 (assert (= (parser/produce p4) ["hello"]))
 
+# A comment frame is skipped when looking for the container to insert into,
+# so a value inserted while a top level comment is open goes to the root
+# state and must be queued like any other top level value.
+(def p5 (parser/new))
+(parser/consume p5 "# comment")
+(parser/insert p5 :inserted)
+(assert (parser/has-more p5) "insert during top level comment queues value")
+(assert (= :inserted (parser/produce p5))
+        "insert during top level comment produces value")
+(parser/consume p5 "\n1 ")
+(assert (= 1 (parser/produce p5)) "parsing continues after the comment")
+
+# Inserting while a comment inside a container is open still appends to that
+# container, not to the root state.
+(def p6 (parser/new))
+(parser/consume p6 "(1 # comment")
+(parser/insert p6 2)
+(assert (not (parser/has-more p6)) "insert during nested comment is not queued")
+(parser/consume p6 "\n)")
+(assert (= [1 2] (parser/produce p6)) "insert during nested comment")
+
 # Hex floats
 (assert (= math/pi +0x1.921fb54442d18p+0001))
 (assert (= math/int-max +0x1.ffff_ffff_ffff_ffp+0052))
