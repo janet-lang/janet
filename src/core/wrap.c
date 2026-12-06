@@ -198,7 +198,7 @@ void *(janet_nanbox_to_pointer)(Janet x) {
     return x.pointer;
 }
 
-Janet (janet_nanbox_from_pointer)(void *p, uint64_t tagmask) {
+Janet(janet_nanbox_from_pointer)(void *p, uint64_t tagmask) {
     Janet ret;
     ret.pointer = p;
     /* Should be noop when pointer shift is 0 */
@@ -210,7 +210,7 @@ Janet (janet_nanbox_from_pointer)(void *p, uint64_t tagmask) {
     return ret;
 }
 
-Janet (janet_nanbox_from_cpointer)(const void *p, uint64_t tagmask) {
+Janet(janet_nanbox_from_cpointer)(const void *p, uint64_t tagmask) {
     Janet ret;
     ret.pointer = (void *)p;
     /* Should be noop when pointer shift is 0 */
@@ -222,13 +222,13 @@ Janet (janet_nanbox_from_cpointer)(const void *p, uint64_t tagmask) {
     return ret;
 }
 
-Janet (janet_nanbox_from_double)(double d) {
+Janet(janet_nanbox_from_double)(double d) {
     Janet ret;
     ret.number = d;
     return ret;
 }
 
-Janet (janet_nanbox_from_bits)(uint64_t bits) {
+Janet(janet_nanbox_from_bits)(uint64_t bits) {
     Janet ret;
     ret.u64 = bits;
     return ret;
