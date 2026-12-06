@@ -739,6 +739,7 @@ void janet_parser_flush(JanetParser *parser) {
     parser->statecount = 1;
     parser->bufcount = 0;
     parser->pending = 0;
+    parser->states[0].argn = 0;
 }
 
 const char *janet_parser_error(JanetParser *parser) {
