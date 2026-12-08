@@ -238,5 +238,25 @@
 (assert (= -2 -0x1p1))
 (assert (= -0.5 -0x1p-1))
 
+# parser/flush and parser/error drop the queued values, but the root parse
+# frame kept its argument count, so parser/state :frames then collected that
+# many values from before the start of the parser argument array.
+(def p7 (parser/new))
+(parser/consume p7 "1 2 3 ")
+(parser/flush p7)
+(assert (empty? (get (first (parser/state p7 :frames)) :args))
+        "parser/flush clears the root frame args")
+
+# Parsing keeps working on the flushed parser.
+(parser/consume p7 "4 ")
+(assert (= 4 (parser/produce p7)) "parse after parser/flush")
+
+# parser/error flushes too.
+(def p8 (parser/new))
+(parser/consume p8 "1 2 )")
+(assert (parser/error p8) "closing delimiter at the root is an error")
+(assert (empty? (get (first (parser/state p8 :frames)) :args))
+        "parser/error clears the root frame args")
+
 (end-suite)
 
