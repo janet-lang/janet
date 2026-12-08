@@ -419,14 +419,26 @@ static JANET_CFUNCTION_ALIGN Janet cfun_it_u64_compare(int32_t argc, Janet *argv
  * unsigned arithmetic internally, regardless of the true type.
  * This will not affect the end result (property of twos complement).
  */
-#define OPMETHOD(T, type, name, oper) \
+
+/* OPMETHOD takes bounds for the right hand operand, since the shifts accept
+ * only part of the range. Measuring the distance from the lower bound handles
+ * signed and unsigned bounds alike, and the check folds away for a full range. */
+static int janet_it_rhs_in_range(uint64_t rhs, uint64_t rhs_min, uint64_t rhs_max) {
+    return (rhs - rhs_min) <= (rhs_max - rhs_min);
+}
+
+#define OPMETHOD(T, type, name, oper, rhs_min, rhs_max) \
 static JANET_CFUNCTION_ALIGN Janet cfun_it_##type##_##name(int32_t argc, Janet *argv) { \
     janet_arity(argc, 2, -1); \
     T *box = janet_abstract(&janet_##type##_type, sizeof(T)); \
     *box = janet_unwrap_##type(argv[0]); \
-    for (int32_t i = 1; i < argc; i++) \
+    for (int32_t i = 1; i < argc; i++) { \
+        T rhs = janet_unwrap_##type(argv[i]); \
+        if (!janet_it_rhs_in_range((uint64_t) rhs, (uint64_t) (rhs_min), (uint64_t) (rhs_max))) \
+            janet_panicf("%v is out of range [" #rhs_min ", " #rhs_max "]", argv[i]); \
         /* This avoids undefined behavior. See above for why. */ \
-        *box = (T) ((uint64_t) (*box)) oper ((uint64_t) janet_unwrap_##type(argv[i])); \
+        *box = (T) ((uint64_t) (*box)) oper ((uint64_t) rhs); \
+    } \
     return janet_wrap_abstract(box); \
 } \
 
@@ -559,36 +571,37 @@ static JANET_CFUNCTION_ALIGN Janet cfun_it_s64_modi(int32_t argc, Janet *argv) {
     return janet_wrap_abstract(box);
 }
 
-OPMETHOD(int64_t, s64, add, +)
-OPMETHOD(int64_t, s64, sub, -)
+OPMETHOD(int64_t, s64, add, +, INT64_MIN, INT64_MAX)
+OPMETHOD(int64_t, s64, sub, -, INT64_MIN, INT64_MAX)
 OPMETHODINVERT(int64_t, s64, sub, -)
-OPMETHOD(int64_t, s64, mul, *)
+OPMETHOD(int64_t, s64, mul, *, INT64_MIN, INT64_MAX)
 DIVMETHOD_SIGNED(int64_t, s64, div, /)
 DIVMETHOD_SIGNED(int64_t, s64, rem, %)
 DIVMETHODINVERT_SIGNED(int64_t, s64, div, /)
 DIVMETHODINVERT_SIGNED(int64_t, s64, rem, %)
-OPMETHOD(int64_t, s64, and, &)
-OPMETHOD(int64_t, s64, or, |)
-OPMETHOD(int64_t, s64, xor, ^)
+OPMETHOD(int64_t, s64, and, &, INT64_MIN, INT64_MAX)
+OPMETHOD(int64_t, s64, or, |, INT64_MIN, INT64_MAX)
+OPMETHOD(int64_t, s64, xor, ^, INT64_MIN, INT64_MAX)
 UNARYMETHOD(int64_t, s64, not, ~)
-OPMETHOD(int64_t, s64, lshift, <<)
-OPMETHOD(int64_t, s64, rshift, >>)
-OPMETHOD(uint64_t, u64, add, +)
-OPMETHOD(uint64_t, u64, sub, -)
+/* unsigned box, so that a left shift of a negative value is defined */
+OPMETHOD(uint64_t, s64, lshift, <<, 0, 63)
+OPMETHOD(int64_t, s64, rshift, >>, 0, 63)
+OPMETHOD(uint64_t, u64, add, +, 0, UINT64_MAX)
+OPMETHOD(uint64_t, u64, sub, -, 0, UINT64_MAX)
 OPMETHODINVERT(uint64_t, u64, sub, -)
-OPMETHOD(uint64_t, u64, mul, *)
+OPMETHOD(uint64_t, u64, mul, *, 0, UINT64_MAX)
 DIVMETHOD(uint64_t, u64, div, /)
 DIVMETHOD(uint64_t, u64, rem, %)
 DIVMETHOD(uint64_t, u64, mod, %)
 DIVMETHODINVERT(uint64_t, u64, div, /)
 DIVMETHODINVERT(uint64_t, u64, rem, %)
 DIVMETHODINVERT(uint64_t, u64, mod, %)
-OPMETHOD(uint64_t, u64, and, &)
-OPMETHOD(uint64_t, u64, or, |)
-OPMETHOD(uint64_t, u64, xor, ^)
+OPMETHOD(uint64_t, u64, and, &, 0, UINT64_MAX)
+OPMETHOD(uint64_t, u64, or, |, 0, UINT64_MAX)
+OPMETHOD(uint64_t, u64, xor, ^, 0, UINT64_MAX)
 UNARYMETHOD(uint64_t, u64, not, ~)
-OPMETHOD(uint64_t, u64, lshift, <<)
-OPMETHOD(uint64_t, u64, rshift, >>)
+OPMETHOD(uint64_t, u64, lshift, <<, 0, 63)
+OPMETHOD(uint64_t, u64, rshift, >>, 0, 63)
 
 #undef OPMETHOD
 #undef DIVMETHOD
