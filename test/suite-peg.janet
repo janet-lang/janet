@@ -1011,4 +1011,35 @@
 (put grammar-tuple-key '(any "a") 99999)
 (check-match grammar-tuple-key "aab" true)
 
+# A table grammar was added to the compiler's rule cache before its :main rule
+# was compiled, so the cached offset was the next free bytecode slot and not the
+# rule :main actually compiled to. Structs were already excluded for this
+# reason. When :main resolves to an already compiled rule nothing is emitted at
+# that slot, so a later use of the same table runs whatever rule ends up there.
+# Here the second use of the table runs the "zz" literal instead of "abcd".
+(def shared-table-grammar @{:main "abcd"})
+(check-match ~(* "abcd" ,shared-table-grammar "zz" ,shared-table-grammar)
+             "abcdabcdzzabcd" true)
+(check-match ~(* "abcd" ,shared-table-grammar "zz" ,shared-table-grammar)
+             "abcdabcdzzzz" false)
+
+# With nothing emitted after the table, the stale offset is one past the end of
+# the bytecode.
+(check-match ~(* "abcd" ,shared-table-grammar ,shared-table-grammar)
+             "abcdabcdabcd" true)
+
+# Same table, reached twice through a keyword rule.
+(def nested-table-grammar @{:main "ab"})
+(check-match ~{:main (* "ab" :t :t)
+               :t ,nested-table-grammar}
+             "ababab" true)
+
+# A table grammar whose :main is the table itself used to hit the cache entry
+# for the table and compile to no bytecode at all.
+(def cyclic-table-grammar @{})
+(put cyclic-table-grammar :main cyclic-table-grammar)
+(assert-error
+  "cyclic table grammar"
+  (peg/match cyclic-table-grammar "abc"))
+
 (end-suite)
