@@ -280,8 +280,7 @@ int32_t janet_array_calchash(const Janet *array, int32_t len) {
     return janet_hash_u64(hash);
 }
 
-/* Calculate next power of 2. May overflow. If n < 0,
- * will return 0. */
+/* Calculate next power of 2, saturated at DICT_MAX. If n < 0, will return 0. */
 int32_t janet_tablen(int32_t n) {
     if (n < 0) return 0;
     n |= n >> 1;
@@ -290,6 +289,15 @@ int32_t janet_tablen(int32_t n) {
     n |= n >> 8;
     n |= n >> 16;
     return n >= DICT_MAX ? DICT_MAX : n + 1;
+}
+
+/* Capacity for table or struct holding `count` pairs. Both should be under half full.
+ * structs don't change/rehash. tables rehash when over half full and lookups for missing
+ * keys stop on the first empty slot. janet_maphash needs a power of 2 and janet_tablen
+ * returns the smallest power of 2 above its arg, so 2 * count - 1.
+ * Past INT32_MAX / 2, 2 * count would overflow, so fallback to janet_tablen */
+int32_t janet_dict_capacity(int32_t count) {
+    return (count > 0 && count <= INT32_MAX / 2) ? janet_tablen(2 * count - 1) : janet_tablen(count);
 }
 
 /* Avoid some undefined behavior that was common in the code base. */

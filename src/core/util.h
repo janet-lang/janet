@@ -92,6 +92,8 @@ int32_t janet_string_calchash(const uint8_t *str, int32_t len);
 
 int32_t janet_tablen(int32_t n);
 
+int32_t janet_dict_capacity(int32_t count);
+
 void safe_memcpy(void *dest, const void *src, size_t len);
 
 void janet_buffer_push_types(JanetBuffer *buffer, int types);
