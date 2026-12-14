@@ -1883,6 +1883,7 @@ JANET_CORE_FN(os_cryptorand,
         offset = 0;
         buffer = janet_buffer(n);
     }
+    if ((int64_t) offset + n > INT32_MAX) janet_panic("buffer overflow");
     /* We could optimize here by adding setcount_uninit */
     janet_buffer_setcount(buffer, offset + n);
 

@@ -105,6 +105,16 @@
   (assert (= (in buf 0) 0) "cryptorand doesn't overwrite buffer")
   (assert (= (length buf) 2) "cryptorand appends to buffer"))
 
+# os/cryptorand length overflow
+# The new length was computed as (+ (length buf) n) in int32, so a total above
+# INT32_MAX wrapped negative, the resize was skipped, and n bytes were written
+# from the old end of the buffer anyway. Both splits of the same total are
+# checked, since n alone is in range.
+(assert-error "cryptorand length overflow"
+              (os/cryptorand 2147483647 (buffer/new-filled 1)))
+(assert-error "cryptorand length overflow, larger buffer"
+              (os/cryptorand 2147483646 (buffer/new-filled 2)))
+
 (assert-no-error "realtime clock" (os/clock))
 (assert-no-error "realtime clock" (os/clock nil))
 (assert-no-error "realtime clock" (os/clock nil nil))
