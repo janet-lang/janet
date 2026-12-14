@@ -228,4 +228,14 @@
                       `(prin (os/getenv "JANET_ENV_C" "-"))`))
         "os/spawn env key with =")
 
+# os/cryptorand length overflow
+# The new length was computed as (+ (length buf) n) in int32, so a total above
+# INT32_MAX wrapped negative, the resize was skipped, and n bytes were written
+# from the old end of the buffer anyway. Both splits of the same total are
+# checked, since n alone is in range.
+(assert-error "cryptorand length overflow"
+              (os/cryptorand 2147483647 (buffer/new-filled 1)))
+(assert-error "cryptorand length overflow, larger buffer"
+              (os/cryptorand 2147483646 (buffer/new-filled 2)))
+
 (end-suite)

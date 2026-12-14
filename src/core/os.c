@@ -1883,12 +1883,10 @@ JANET_CORE_FN(os_cryptorand,
         offset = 0;
         buffer = janet_buffer(n);
     }
-    /* We could optimize here by adding setcount_uninit */
-    janet_buffer_setcount(buffer, offset + n);
-
+    janet_buffer_extra(buffer, n);
     if (janet_cryptorand(buffer->data + offset, n) != 0)
         janet_panic("unable to get sufficient random data");
-
+    buffer->count += n;
     return janet_wrap_buffer(buffer);
 }
 
