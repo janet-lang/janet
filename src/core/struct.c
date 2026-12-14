@@ -30,10 +30,7 @@
 
 /* Begin creation of a struct */
 JanetKV *janet_struct_begin(int32_t count) {
-    /* Calculate capacity as power of 2 after 2 * count. */
-    int32_t capacity = janet_tablen(2 * count);
-    if (capacity < 0) capacity = janet_tablen(count + 1);
-
+    int32_t capacity = janet_dict_capacity(count);
     size_t size = sizeof(JanetStructHead) + (size_t) capacity * sizeof(JanetKV);
     JanetStructHead *head = janet_gcalloc(JANET_MEMORY_STRUCT, size);
     head->length = count;
@@ -181,7 +178,7 @@ Janet janet_struct_get_ex(const JanetKV *st, Janet key, JanetStruct *which) {
 
 /* Convert struct to table */
 JanetTable *janet_struct_to_table(const JanetKV *st) {
-    JanetTable *table = janet_table(janet_struct_capacity(st));
+    JanetTable *table = janet_table(janet_struct_length(st));
     int32_t i;
     for (i = 0; i < janet_struct_capacity(st); i++) {
         const JanetKV *kv = st + i;

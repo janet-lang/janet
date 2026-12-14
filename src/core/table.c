@@ -42,9 +42,9 @@ static void *janet_memalloc_empty_local(int32_t count) {
     return mem;
 }
 
-static JanetTable *janet_table_init_impl(JanetTable *table, int32_t capacity, int stackalloc) {
+static JanetTable *janet_table_init_impl(JanetTable *table, int32_t count, int stackalloc) {
     JanetKV *data;
-    capacity = janet_tablen(capacity);
+    int32_t capacity = janet_dict_capacity(count);
     if (stackalloc) table->gc.flags = JANET_TABLE_FLAG_STACK;
     if (capacity) {
         if (stackalloc) {
