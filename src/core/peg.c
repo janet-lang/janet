@@ -1963,6 +1963,10 @@ typedef struct {
     int32_t old_flags;
 } PegCall;
 
+/* Only write tags when grammar use them, other grammars use these dummies */
+static JANET_THREAD_LOCAL JanetBuffer peg_no_tags;
+static JANET_THREAD_LOCAL JanetArray peg_no_tagged_captures;
+
 /* Initialize state for peg cfunctions */
 static PegCall peg_cfun_init(int32_t argc, Janet *argv, int get_replace) {
     PegCall ret;
@@ -2002,9 +2006,9 @@ static PegCall peg_cfun_init(int32_t argc, Janet *argv, int get_replace) {
     ret.s.outer_text_end = ret.s.text_end;
     ret.s.depth = JANET_RECURSION_GUARD;
     ret.s.captures = janet_array(0);
-    ret.s.tagged_captures = janet_array(0);
+    ret.s.tagged_captures = ret.peg->has_backref ? janet_array(0) : &peg_no_tagged_captures;
     ret.s.scratch = janet_scratch_begin(&ret.s.scratch_start);
-    ret.s.tags = janet_buffer(10);
+    ret.s.tags = ret.peg->has_backref ? janet_buffer(10) : &peg_no_tags;
     ret.s.constants = ret.peg->constants;
     ret.s.bytecode = ret.peg->bytecode;
     ret.s.linemap = NULL;
@@ -2031,7 +2035,7 @@ static void peg_call_reset(PegCall *c) {
     }
 
 #define PEG_TRY_TEARDOWN \
-    c.s.scratch->count = c.s.scratch_start; \
+    janet_scratch_drop(c.s.scratch_start); \
     if (c.input_buffer) { \
         janet_restore(&tstate); \
         c.input_buffer->gc.flags = c.old_flags; \
