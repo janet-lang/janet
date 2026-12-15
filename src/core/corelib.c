@@ -317,16 +317,25 @@ JANET_CORE_FN(janet_core_native,
     return janet_wrap_table(env);
 }
 
+static Janet janet_core_concat(int32_t argc, Janet *argv, JanetType type) {
+    int32_t start;
+    JanetBuffer *b = janet_scratch_begin(&start);
+    for (int32_t i = 0; i < argc; ++i)
+        janet_to_string_b(b, argv[i]);
+    return janet_scratch_end(start, type);
+}
+
 JANET_CORE_FN(janet_core_describe,
               "(describe x)",
               "Returns a string that is a human-readable description of "
               "`x`. For indexed, dictionary, fiber, pointer, and some "
               "abstract types, the string returned contains a pointer "
               "value from which the identity of `x` can be determined.") {
-    JanetBuffer *b = janet_buffer(0);
+    int32_t start;
+    JanetBuffer *b = janet_scratch_begin(&start);
     for (int32_t i = 0; i < argc; ++i)
         janet_description_b(b, argv[i]);
-    return janet_stringv(b->data, b->count);
+    return janet_scratch_end(start, JANET_STRING);
 }
 
 JANET_CORE_FN(janet_core_string,
@@ -334,10 +343,7 @@ JANET_CORE_FN(janet_core_string,
               "Creates a string by concatenating the elements of `xs` together. If an "
               "element is not a byte sequence, it is converted to bytes via `describe`. "
               "Returns the new string.") {
-    JanetBuffer *b = janet_buffer(0);
-    for (int32_t i = 0; i < argc; ++i)
-        janet_to_string_b(b, argv[i]);
-    return janet_stringv(b->data, b->count);
+    return janet_core_concat(argc, argv, JANET_STRING);
 }
 
 JANET_CORE_FN(janet_core_symbol,
@@ -345,10 +351,7 @@ JANET_CORE_FN(janet_core_symbol,
               "Creates a symbol by concatenating the elements of `xs` together. If an "
               "element is not a byte sequence, it is converted to bytes via `describe`. "
               "Returns the new symbol.") {
-    JanetBuffer *b = janet_buffer(0);
-    for (int32_t i = 0; i < argc; ++i)
-        janet_to_string_b(b, argv[i]);
-    return janet_symbolv(b->data, b->count);
+    return janet_core_concat(argc, argv, JANET_SYMBOL);
 }
 
 JANET_CORE_FN(janet_core_keyword,
@@ -356,10 +359,7 @@ JANET_CORE_FN(janet_core_keyword,
               "Creates a keyword by concatenating the elements of `xs` together. If an "
               "element is not a byte sequence, it is converted to bytes via `describe`. "
               "Returns the new keyword.") {
-    JanetBuffer *b = janet_buffer(0);
-    for (int32_t i = 0; i < argc; ++i)
-        janet_to_string_b(b, argv[i]);
-    return janet_keywordv(b->data, b->count);
+    return janet_core_concat(argc, argv, JANET_KEYWORD);
 }
 
 JANET_CORE_FN(janet_core_buffer,

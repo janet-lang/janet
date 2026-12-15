@@ -280,6 +280,30 @@ int32_t janet_array_calchash(const Janet *array, int32_t len) {
     return janet_hash_u64(hash);
 }
 
+/* Start appending to VM scratch buffer. Panics leave dead bytes (which janet_scratch_end would have cleared) */
+JanetBuffer *janet_scratch_begin(int32_t *start) {
+    JanetBuffer *b = &janet_vm.string_scratch;
+    if (NULL == b->data) janet_buffer_init(b, 64);
+    *start = b->count;
+    return b;
+}
+
+/* Make string, symbol/keyword for appended bytes then clear them */
+Janet janet_scratch_end(int32_t start, JanetType type) {
+    JanetBuffer *b = &janet_vm.string_scratch;
+    const uint8_t *bytes = b->data + start;
+    int32_t len = b->count - start;
+    Janet result = type == JANET_SYMBOL ? janet_symbolv(bytes, len)
+                 : type == JANET_KEYWORD ? janet_keywordv(bytes, len)
+                 : janet_stringv(bytes, len);
+    b->count = start;
+    if (start == 0 && b->capacity > 0x10000) {
+        janet_free(b->data);
+        b->data = NULL;
+    }
+    return result;
+}
+
 /* Calculate next power of 2, saturated at DICT_MAX. If n < 0, will return 0. */
 int32_t janet_tablen(int32_t n) {
     if (n < 0) return 0;

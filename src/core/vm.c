@@ -1775,6 +1775,7 @@ int janet_init(void) {
     janet_vm.scratch_mem = NULL;
     janet_vm.scratch_len = 0;
     janet_vm.scratch_cap = 0;
+    janet_vm.string_scratch.data = NULL;
 
     /* Sandbox flags */
     janet_vm.sandbox_flags = 0;
