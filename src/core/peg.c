@@ -1489,10 +1489,10 @@ static uint32_t peg_compile1(Builder *b, Janet peg) {
     /* The final rule to return */
     uint32_t rule = janet_v_count(b->bytecode);
 
-    /* Add to cache. Do not cache structs, as we don't yet know
+    /* Add to cache. Do not cache structs or tables, as we don't yet know
      * what rule they will return! We can just as effectively cache
-     * the structs main rule. */
-    if (!janet_checktype(peg, JANET_STRUCT)) {
+     * their main rule. */
+    if (!janet_checktype(peg, JANET_STRUCT) && !janet_checktype(peg, JANET_TABLE)) {
         JanetTable *which_grammar = grammar;
         /* If we are a primitive pattern, add to the global cache (root grammar table) */
         if (!janet_checktype(peg, JANET_TUPLE)) {
