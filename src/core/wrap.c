@@ -83,24 +83,10 @@ MACRO_FILL(Janet, wrap_integer, int32_t)
 MACRO_FILL(double, unwrap_number, Janet)
 #endif
 
-#ifdef JANET_NANBOX_64
-#define MACRO_FILL2(RET, NAME, ARG, ARG2) RET (janet_##NAME)(ARG x, ARG2 y) { return janet_##NAME(x, y); }
-MACRO_FILL(Janet, wrap_number, double)
-MACRO_FILL(void *, nanbox_to_pointer, Janet)
-MACRO_FILL2(Janet, nanbox_from_pointer, void *, uint64_t)
-MACRO_FILL2(Janet, nanbox_from_cpointer, const void *, uint64_t)
-MACRO_FILL(Janet, nanbox_from_double, double)
-MACRO_FILL(Janet, nanbox_from_bits, uint64_t)
-#undef MACRO_FILL2
-#endif
-
 MACRO_FILL(JanetStructHead *, struct_head, JanetStruct)
 MACRO_FILL(JanetAbstractHead *, abstract_head, const void *)
 MACRO_FILL(JanetStringHead *, string_head, JanetString)
 MACRO_FILL(JanetTupleHead *, tuple_head, JanetTuple)
-
-#undef MACRO_FILL
-#undef MACRO_FILL0
 
 /*****/
 
@@ -130,11 +116,14 @@ void janet_memempty(JanetKV *mem, int32_t count) {
 
 #ifdef JANET_NANBOX_64
 
-Janet janet_wrap_number_safe(double d) {
-    Janet ret;
-    ret.number = isnan(d) ? NAN : d;
-    return ret;
-}
+#define MACRO_FILL2(RET, NAME, ARG, ARG2) RET (janet_##NAME)(ARG x, ARG2 y) { return janet_##NAME(x, y); }
+MACRO_FILL(Janet, wrap_number, double)
+MACRO_FILL(void *, nanbox_to_pointer, Janet)
+MACRO_FILL2(Janet, nanbox_from_pointer, void *, uint64_t)
+MACRO_FILL2(Janet, nanbox_from_cpointer, const void *, uint64_t)
+MACRO_FILL(Janet, nanbox_from_double, double)
+MACRO_FILL(Janet, nanbox_from_bits, uint64_t)
+#undef MACRO_FILL2
 
 #elif defined(JANET_NANBOX_32)
 
@@ -143,11 +132,6 @@ Janet janet_wrap_number(double x) {
     ret.number = x;
     ret.tagged.type += JANET_DOUBLE_OFFSET;
     return ret;
-}
-
-Janet janet_wrap_number_safe(double d) {
-    double x = isnan(d) ? NAN : d;
-    return janet_wrap_number(x);
 }
 
 Janet janet_nanbox32_from_tagi(uint32_t tag, int32_t integer) {
@@ -170,10 +154,6 @@ double janet_unwrap_number(Janet x) {
 }
 
 #else
-
-Janet janet_wrap_number_safe(double d) {
-    return janet_wrap_number(d);
-}
 
 Janet janet_wrap_nil(void) {
     Janet y;
@@ -224,3 +204,10 @@ JANET_WRAP_DEFINE(pointer, void *, JANET_POINTER, pointer)
 #undef JANET_WRAP_DEFINE
 
 #endif
+
+#undef MACRO_FILL
+#undef MACRO_FILL0
+
+Janet janet_wrap_number_safe(double d) {
+    return janet_wrap_number(isnan(d) ? NAN : d);
+}
