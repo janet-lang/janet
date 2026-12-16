@@ -326,4 +326,25 @@ neldb\0\0\0\xD8\x05printG\x01\0\xDE\xDE\xDE'\x03\0marshal_tes/\x02
   (assert-error "unmarshal self closure with matching env count"
                 (unmarshal (self-closure (buffer/from-bytes 215 1 220 0 0 2 7 8)))))
 
+# A live stack frame of an unmarshalled fiber can carry a funcenv in the off
+# stack form (offset 0, values stored in the env itself). janet_env_detach read
+# the union's fiber pointer whatever the offset was, so detaching that frame
+# took env->as.values as a JanetFiber *, read its data field from past the end
+# of the unmarshalled values array, and copied the environment from whatever
+# pointer that produced.
+(do
+  (def f (fiber/new (fn [] (var x 7) (def g (fn [] x)) (yield g) (g)) :y))
+  (resume f)
+  (def image (buffer (marshal f)))
+  # the frame's env is marshalled as offset 4, length 4, then a reference to
+  # the fiber holding the stack
+  (def at (string/find-all "\x04\x04\xDA\x00" image))
+  (assert (= 1 (length at)) "unexpected fiber marshal layout")
+  # rewrite it as the off stack form: offset 0, length 5, then five values
+  (def tampered (buffer (buffer/slice image 0 (first at))
+                        "\x00\x05\x07\x07\x07\x07\x07"
+                        (buffer/slice image (+ 4 (first at)))))
+  (assert (= 7 (resume (unmarshal tampered)))
+          "unmarshal fiber frame with off stack env"))
+
 (end-suite)
