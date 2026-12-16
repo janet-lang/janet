@@ -183,17 +183,11 @@ Janet janet_wrap_nil(void) {
 }
 
 Janet janet_wrap_true(void) {
-    Janet y;
-    y.type = JANET_BOOLEAN;
-    y.as.u64 = 1;
-    return y;
+    return janet_wrap_boolean(1);
 }
 
 Janet janet_wrap_false(void) {
-    Janet y;
-    y.type = JANET_BOOLEAN;
-    y.as.u64 = 0;
-    return y;
+    return janet_wrap_boolean(0);
 }
 
 Janet janet_wrap_boolean(int x) {
