@@ -339,30 +339,15 @@ static int should_reverse_bytes(const Janet *argv, int32_t argc) {
     return 0;
 }
 
-static void reverse_u32(uint8_t bytes[4]) {
-    uint8_t temp;
-    temp = bytes[3];
-    bytes[3] = bytes[0];
-    bytes[0] = temp;
-    temp = bytes[2];
-    bytes[2] = bytes[1];
-    bytes[1] = temp;
-}
-
-static void reverse_u64(uint8_t bytes[8]) {
-    uint8_t temp;
-    temp = bytes[7];
-    bytes[7] = bytes[0];
-    bytes[0] = temp;
-    temp = bytes[6];
-    bytes[6] = bytes[1];
-    bytes[1] = temp;
-    temp = bytes[5];
-    bytes[5] = bytes[2];
-    bytes[2] = temp;
-    temp = bytes[4];
-    bytes[4] = bytes[3];
-    bytes[3] = temp;
+static Janet buffer_push_ordered(JanetBuffer *buffer, int reverse, void *data, int32_t n) {
+    uint8_t *bytes = data;
+    for (int32_t i = 0; reverse && i < n / 2; i++) {
+        uint8_t temp = bytes[i];
+        bytes[i] = bytes[n - 1 - i];
+        bytes[n - 1 - i] = temp;
+    }
+    janet_buffer_push_bytes(buffer, bytes, n);
+    return janet_wrap_buffer(buffer);
 }
 
 JANET_CORE_FN(cfun_buffer_push_uint16,
@@ -374,15 +359,7 @@ JANET_CORE_FN(cfun_buffer_push_uint16,
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
     int reverse = should_reverse_bytes(argv, 1);
     uint16_t data = janet_getuinteger16(argv, 2);
-    uint8_t bytes[sizeof(data)];
-    memcpy(bytes, &data, sizeof(bytes));
-    if (reverse) {
-        uint8_t temp = bytes[1];
-        bytes[1] = bytes[0];
-        bytes[0] = temp;
-    }
-    janet_buffer_push_bytes(buffer, bytes, sizeof(bytes));
-    return argv[0];
+    return buffer_push_ordered(buffer, reverse, &data, sizeof(data));
 }
 
 JANET_CORE_FN(cfun_buffer_push_uint32,
@@ -394,12 +371,7 @@ JANET_CORE_FN(cfun_buffer_push_uint32,
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
     int reverse = should_reverse_bytes(argv, 1);
     uint32_t data = janet_getuinteger(argv, 2);
-    uint8_t bytes[sizeof(data)];
-    memcpy(bytes, &data, sizeof(bytes));
-    if (reverse)
-        reverse_u32(bytes);
-    janet_buffer_push_bytes(buffer, bytes, sizeof(bytes));
-    return argv[0];
+    return buffer_push_ordered(buffer, reverse, &data, sizeof(data));
 }
 
 JANET_CORE_FN(cfun_buffer_push_uint64,
@@ -411,12 +383,7 @@ JANET_CORE_FN(cfun_buffer_push_uint64,
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
     int reverse = should_reverse_bytes(argv, 1);
     uint64_t data = janet_getuinteger64(argv, 2);
-    uint8_t bytes[sizeof(data)];
-    memcpy(bytes, &data, sizeof(bytes));
-    if (reverse)
-        reverse_u64(bytes);
-    janet_buffer_push_bytes(buffer, bytes, sizeof(bytes));
-    return argv[0];
+    return buffer_push_ordered(buffer, reverse, &data, sizeof(data));
 }
 
 JANET_CORE_FN(cfun_buffer_push_float32,
@@ -428,12 +395,7 @@ JANET_CORE_FN(cfun_buffer_push_float32,
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
     int reverse = should_reverse_bytes(argv, 1);
     float data = (float) janet_getnumber(argv, 2);
-    uint8_t bytes[sizeof(data)];
-    memcpy(bytes, &data, sizeof(bytes));
-    if (reverse)
-        reverse_u32(bytes);
-    janet_buffer_push_bytes(buffer, bytes, sizeof(bytes));
-    return argv[0];
+    return buffer_push_ordered(buffer, reverse, &data, sizeof(data));
 }
 
 JANET_CORE_FN(cfun_buffer_push_float64,
@@ -445,12 +407,7 @@ JANET_CORE_FN(cfun_buffer_push_float64,
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
     int reverse = should_reverse_bytes(argv, 1);
     double data = janet_getnumber(argv, 2);
-    uint8_t bytes[sizeof(data)];
-    memcpy(bytes, &data, sizeof(bytes));
-    if (reverse)
-        reverse_u64(bytes);
-    janet_buffer_push_bytes(buffer, bytes, sizeof(bytes));
-    return argv[0];
+    return buffer_push_ordered(buffer, reverse, &data, sizeof(data));
 }
 
 static void buffer_push_impl(JanetBuffer *buffer, Janet *argv, int32_t argc_offset, int32_t argc) {

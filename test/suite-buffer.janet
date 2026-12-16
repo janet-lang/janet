@@ -87,6 +87,12 @@
 (assert (= "\x04\x03\x02\x01" (string (buffer/push-uint32 @"" :le 0x01020304))) "buffer/push-uint32 little endian")
 (assert (= "\xff\xff\xff\xff" (string (buffer/push-uint32 @"" :be 0xFFFFFFFF))) "buffer/push-uint32 max")
 
+(assert (= "\x00\x01\x02\x03\x04\x05\x06\x07" (string (buffer/push-uint64 @"" :be 0x01020304050607))) "buffer/push-uint64 big endian")
+(assert (= "\x07\x06\x05\x04\x03\x02\x01\x00" (string (buffer/push-uint64 @"" :le 0x01020304050607))) "buffer/push-uint64 little endian")
+(when-let [u64 (get (dyn 'int/u64) :value)] # JANET_NO_INT_TYPES builds without u64
+  (assert (= "\x01\x02\x03\x04\x05\x06\x07\x08" (string (buffer/push-uint64 @"" :be (u64 "0x0102030405060708")))) "buffer/push-uint64 big endian full width")
+  (assert (= "\x08\x07\x06\x05\x04\x03\x02\x01" (string (buffer/push-uint64 @"" :le (u64 "0x0102030405060708")))) "buffer/push-uint64 little endian full width"))
+
 (assert (= "\x3f\x9d\xf3\xb6" (string (buffer/push-float32 @"" :be 1.234))) "buffer/push-float32 big endian")
 (assert (= "\xb6\xf3\x9d\x3f" (string (buffer/push-float32 @"" :le 1.234))) "buffer/push-float32 little endian")
 
