@@ -84,7 +84,14 @@ MACRO_FILL(double, unwrap_number, Janet)
 #endif
 
 #ifdef JANET_NANBOX_64
+#define MACRO_FILL2(RET, NAME, ARG, ARG2) RET (janet_##NAME)(ARG x, ARG2 y) { return janet_##NAME(x, y); }
 MACRO_FILL(Janet, wrap_number, double)
+MACRO_FILL(void *, nanbox_to_pointer, Janet)
+MACRO_FILL2(Janet, nanbox_from_pointer, void *, uint64_t)
+MACRO_FILL2(Janet, nanbox_from_cpointer, const void *, uint64_t)
+MACRO_FILL(Janet, nanbox_from_double, double)
+MACRO_FILL(Janet, nanbox_from_bits, uint64_t)
+#undef MACRO_FILL2
 #endif
 
 MACRO_FILL(JanetStructHead *, struct_head, JanetStruct)
@@ -126,48 +133,6 @@ void janet_memempty(JanetKV *mem, int32_t count) {
 Janet janet_wrap_number_safe(double d) {
     Janet ret;
     ret.number = isnan(d) ? NAN : d;
-    return ret;
-}
-
-void *(janet_nanbox_to_pointer)(Janet x) {
-    x.i64 &= JANET_NANBOX_PAYLOADBITS;
-    x.u64 <<= JANET_NANBOX_64_POINTER_SHIFT; /* Alignment, usually 0 */
-    return x.pointer;
-}
-
-Janet(janet_nanbox_from_pointer)(void *p, uint64_t tagmask) {
-    Janet ret;
-    ret.pointer = p;
-    /* Should be noop when pointer shift is 0 */
-    /*
-    janet_assert(!(ret.u64 & (uint64_t) ((1 << JANET_NANBOX_64_POINTER_SHIFT) - 1)), "unaligned pointer wrap");
-    */
-    ret.u64 >>= JANET_NANBOX_64_POINTER_SHIFT; /* Alignment, usually 0 */
-    ret.u64 |= tagmask;
-    return ret;
-}
-
-Janet(janet_nanbox_from_cpointer)(const void *p, uint64_t tagmask) {
-    Janet ret;
-    ret.pointer = (void *)p;
-    /* Should be noop when pointer shift is 0 */
-    /*
-    janet_assert(!(ret.u64 & (uint64_t) ((1 << JANET_NANBOX_64_POINTER_SHIFT) - 1)), "unaligned pointer wrap");
-    */
-    ret.u64 >>= JANET_NANBOX_64_POINTER_SHIFT; /* Alignment, usually 0 */
-    ret.u64 |= tagmask;
-    return ret;
-}
-
-Janet(janet_nanbox_from_double)(double d) {
-    Janet ret;
-    ret.number = d;
-    return ret;
-}
-
-Janet(janet_nanbox_from_bits)(uint64_t bits) {
-    Janet ret;
-    ret.u64 = bits;
     return ret;
 }
 
