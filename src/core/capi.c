@@ -152,14 +152,13 @@ type janet_get##name(const Janet *argv, int32_t n) { \
     return janet_unwrap_##name(x); \
 }
 
-#define DEFINE_OPT(name, NAME, type) \
+#define DEFINE_OPT(name, type) \
 type janet_opt##name(const Janet *argv, int32_t argc, int32_t n, type dflt) { \
-    if (n >= argc) return dflt; \
-    if (janet_checktype(argv[n], JANET_NIL)) return dflt; \
+    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) return dflt; \
     return janet_get##name(argv, n); \
 }
 
-#define DEFINE_OPTLEN(name, NAME, type) \
+#define DEFINE_OPTLEN(name, type) \
 type janet_opt##name(const Janet *argv, int32_t argc, int32_t n, int32_t dflt_len) { \
     if (n >= argc || janet_checktype(argv[n], JANET_NIL)) {\
         return janet_##name(dflt_len); \
@@ -210,28 +209,29 @@ DEFINE_GETTER(cfunction, CFUNCTION, JanetCFunction)
 DEFINE_GETTER(boolean, BOOLEAN, int)
 DEFINE_GETTER(pointer, POINTER, void *)
 
-DEFINE_OPT(number, NUMBER, double)
-DEFINE_OPT(tuple, TUPLE, const Janet *)
-DEFINE_OPT(struct, STRUCT, const JanetKV *)
-DEFINE_OPT(string, STRING, const uint8_t *)
-DEFINE_OPT(keyword, KEYWORD, const uint8_t *)
-DEFINE_OPT(symbol, SYMBOL, const uint8_t *)
-DEFINE_OPT(fiber, FIBER, JanetFiber *)
-DEFINE_OPT(function, FUNCTION, JanetFunction *)
-DEFINE_OPT(cfunction, CFUNCTION, JanetCFunction)
-DEFINE_OPT(boolean, BOOLEAN, int)
-DEFINE_OPT(pointer, POINTER, void *)
+DEFINE_OPT(number, double)
+DEFINE_OPT(tuple, const Janet *)
+DEFINE_OPT(struct, const JanetKV *)
+DEFINE_OPT(string, const uint8_t *)
+DEFINE_OPT(keyword, const uint8_t *)
+DEFINE_OPT(symbol, const uint8_t *)
+DEFINE_OPT(fiber, JanetFiber *)
+DEFINE_OPT(function, JanetFunction *)
+DEFINE_OPT(cfunction, JanetCFunction)
+DEFINE_OPT(boolean, int)
+DEFINE_OPT(pointer, void *)
+DEFINE_OPT(nat, int32_t)
+DEFINE_OPT(integer, int32_t)
+DEFINE_OPT(uinteger, uint32_t)
+DEFINE_OPT(integer64, int64_t)
+DEFINE_OPT(uinteger64, uint64_t)
+DEFINE_OPT(size, size_t)
+DEFINE_OPT(cstring, const char *)
+DEFINE_OPT(cbytes, const char *)
 
-DEFINE_OPTLEN(buffer, BUFFER, JanetBuffer *)
-DEFINE_OPTLEN(table, TABLE, JanetTable *)
-DEFINE_OPTLEN(array, ARRAY, JanetArray *)
-
-const char *janet_optcstring(const Janet *argv, int32_t argc, int32_t n, const char *dflt) {
-    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) {
-        return dflt;
-    }
-    return janet_getcstring(argv, n);
-}
+DEFINE_OPTLEN(buffer, JanetBuffer *)
+DEFINE_OPTLEN(table, JanetTable *)
+DEFINE_OPTLEN(array, JanetArray *)
 
 #undef DEFINE_GETTER
 #undef DEFINE_OPT
@@ -271,13 +271,6 @@ const char *janet_getcbytes(const Janet *argv, int32_t n) {
 
 badzeros:
     janet_panic("bytes contain embedded 0s");
-}
-
-const char *janet_optcbytes(const Janet *argv, int32_t argc, int32_t n, const char *dflt) {
-    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) {
-        return dflt;
-    }
-    return janet_getcbytes(argv, n);
 }
 
 int32_t janet_getnat(const Janet *argv, int32_t n) {
@@ -549,46 +542,10 @@ uint64_t janet_getflags(const Janet *argv, int32_t n, const char *flags) {
     return ret;
 }
 
-int32_t janet_optnat(const Janet *argv, int32_t argc, int32_t n, int32_t dflt) {
-    if (argc <= n) return dflt;
-    if (janet_checktype(argv[n], JANET_NIL)) return dflt;
-    return janet_getnat(argv, n);
-}
-
-int32_t janet_optinteger(const Janet *argv, int32_t argc, int32_t n, int32_t dflt) {
-    if (argc <= n) return dflt;
-    if (janet_checktype(argv[n], JANET_NIL)) return dflt;
-    return janet_getinteger(argv, n);
-}
-
-int64_t janet_optinteger64(const Janet *argv, int32_t argc, int32_t n, int64_t dflt) {
-    if (argc <= n) return dflt;
-    if (janet_checktype(argv[n], JANET_NIL)) return dflt;
-    return janet_getinteger64(argv, n);
-}
-
-size_t janet_optsize(const Janet *argv, int32_t argc, int32_t n, size_t dflt) {
-    if (argc <= n) return dflt;
-    if (janet_checktype(argv[n], JANET_NIL)) return dflt;
-    return janet_getsize(argv, n);
-}
-
 void *janet_optabstract(const Janet *argv, int32_t argc, int32_t n, const JanetAbstractType *at, void *dflt) {
     if (argc <= n) return dflt;
     if (janet_checktype(argv[n], JANET_NIL)) return dflt;
     return janet_getabstract(argv, n, at);
-}
-
-uint32_t janet_optuinteger(const Janet *argv, int32_t argc, int32_t n, uint32_t dflt) {
-    if (argc <= n) return dflt;
-    if (janet_checktype(argv[n], JANET_NIL)) return dflt;
-    return janet_getuinteger(argv, n);
-}
-
-uint64_t janet_optuinteger64(const Janet *argv, int32_t argc, int32_t n, uint64_t dflt) {
-    if (argc <= n) return dflt;
-    if (janet_checktype(argv[n], JANET_NIL)) return dflt;
-    return janet_getuinteger64(argv, n);
 }
 
 /* Atomic refcounts */
