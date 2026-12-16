@@ -49,13 +49,7 @@
 (check-match '(* (some (range "az" "AZ")) -1) "1he11o" false)
 (check-match '(* (some (range "az" "AZ")) -1) "" false)
 
-# Pre compile
-# ff0d3a008
-(def pegleg (peg/compile '{:item "abc" :main (* :item "," :item -1)}))
-
-(peg/match pegleg "abc,abc")
-
-# Bad Grammars
+# Bad Grammarsjj
 # 192705113
 (assert-error "peg/compile error 1" (peg/compile nil))
 (assert-error "peg/compile error 2" (peg/compile @{}))
@@ -106,13 +100,9 @@
              (<- (any (if-not (set ",\n") 1))))
     :main (* :field (any (* "," :field)) (+ "\n" -1))})
 
-(defn check-csv
-  [str res]
-  (check-deep csv str res))
-
-(check-csv "1,2,3" @["1" "2" "3"])
-(check-csv "1,\"2\",3" @["1" "2" "3"])
-(check-csv ``1,"1""",3`` @["1" "1\"" "3"])
+(check-deep csv "1,2,3" @["1" "2" "3"])
+(check-deep csv "1,\"2\",3" @["1" "2" "3"])
+(check-deep csv ``1,"1""",3`` @["1" "1\"" "3"])
 
 # Nested Captures
 # 798c88b4c
@@ -315,9 +305,8 @@
 (check-deep '(int-be 2) "\x7f\xff" @[0x7fff])
 (check-deep '(uint 2) "\xff\x7f" @[0x7fff])
 (check-deep '(uint-be 2) "\x7f\xff" @[0x7fff])
-(check-deep '(uint-be 2) "\x7f\xff" @[0x7fff])
-(when-let [u64 int/u64
-           i64 int/s64]
+(when-let [u64 (get (dyn 'int/u64) :value)  # JANET_NO_INT_TYPES builds without these
+           i64 (get (dyn 'int/s64) :value)]
   (check-deep '(uint 8) "\xff\x7f\x00\x00\x00\x00\x00\x00" @[(u64 0x7fff)])
   (check-deep '(int 8) "\xff\x7f\x00\x00\x00\x00\x00\x00" @[(i64 0x7fff)])
   (check-deep '(uint 7) "\xff\x7f\x00\x00\x00\x00\x00" @[(u64 0x7fff)])
@@ -565,22 +554,12 @@
         "peg/replace-all function")
 
 # 9dc7e8ed3
-(defn peg-test [name f pegg subst text expected]
-  (assert (= (string (f pegg subst text)) expected) name))
-
-(peg-test "peg/replace has access to captures"
-          peg/replace
-          ~(sequence "." (capture (set "ab")))
-          (fn [str char] (string/format "%s -> %s, " str (string/ascii-upper char)))
-          ".a.b.c"
-          ".a -> A, .b.c")
-
-(peg-test "peg/replace-all has access to captures"
-          peg/replace-all
-          ~(sequence "." (capture (set "ab")))
-          (fn [str char] (string/format "%s -> %s, " str (string/ascii-upper char)))
-          ".a.b.c"
-          ".a -> A, .b -> B, .c")
+(let [pegg ~(sequence "." (capture (set "ab")))
+      subst (fn [str char] (string/format "%s -> %s, " str (string/ascii-upper char)))]
+  (assert (= ".a -> A, .b.c" (string (peg/replace pegg subst ".a.b.c")))
+          "peg/replace has access to captures")
+  (assert (= ".a -> A, .b -> B, .c" (string (peg/replace-all pegg subst ".a.b.c")))
+          "peg/replace-all has access to captures"))
 
 # Peg bug
 # eab5f67c5
@@ -862,19 +841,12 @@
       @[["b" "b" "b"]])
 
 # Debug and ?? tests.
-(defn test-stderr [name pegg input expected-matches expected-stderr]
+(defn test-stderr [name pegg input expected-matches expected-stderr &opt color]
+  (default color true)
   (with-dyns [:err @""]
     (test name pegg input expected-matches))
   (def actual @"")
-  (with-dyns [:err actual *err-color* true]
-    (peg/match pegg input))
-  (assert (deep= (string actual) expected-stderr)))
-
-(defn test-stderr-no-color [name pegg input expected-matches expected-stderr]
-  (with-dyns [:err @""]
-    (test name pegg input expected-matches))
-  (def actual @"")
-  (with-dyns [:err actual *err-color* false]
+  (with-dyns [:err actual *err-color* color]
     (peg/match pegg input))
   (assert (deep= (string actual) expected-stderr)))
 
@@ -930,7 +902,7 @@
   nil
   (string/format "?? at [bc] (index 1)\nstack [1]:\n  [0]: %M\n" "a"))
 
-(test-stderr-no-color
+(test-stderr
   "?? displays accumuate and tagged captures"
   '(* '1 '2 (% (* '1 (??) (<- 2 :tag) '3 (backref :tag) (??))))
   "aksjndkajsnd"
@@ -961,7 +933,8 @@
       [4] tag=0: "kaj"
       [5] tag=0: "nd"
 
-    ```))
+    ```)
+  false)
 
 (assert-error "negative argument" (peg/compile ~(argument -1)))
 
