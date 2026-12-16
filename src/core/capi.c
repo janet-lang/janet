@@ -600,21 +600,3 @@ JanetAtomicInt janet_atomic_load_relaxed(JanetAtomicInt volatile *x) {
     return __atomic_load_n(x, __ATOMIC_RELAXED);
 #endif
 }
-
-/* Some definitions for function-like macros */
-
-JANET_API JanetStructHead *(janet_struct_head)(JanetStruct st) {
-    return janet_struct_head(st);
-}
-
-JANET_API JanetAbstractHead *(janet_abstract_head)(const void *abstract) {
-    return janet_abstract_head(abstract);
-}
-
-JANET_API JanetStringHead *(janet_string_head)(JanetString s) {
-    return janet_string_head(s);
-}
-
-JANET_API JanetTupleHead *(janet_tuple_head)(JanetTuple tuple) {
-    return janet_tuple_head(tuple);
-}
