@@ -280,11 +280,9 @@ int32_t janet_array_calchash(const Janet *array, int32_t len) {
     return janet_hash_u64(hash);
 }
 
-/* Start appending to VM scratch buffer (like stack). 
- * Panics leave dead bytes (which janet_scratch_end would have cleared) */
+/* Start appending to VM scratch buffer (like a stack) */
 JanetBuffer *janet_scratch_begin(int32_t *start) {
     JanetBuffer *b = &janet_vm.string_scratch;
-    if (NULL == b->data) janet_buffer_init(b, 64);
     *start = b->count;
     return b;
 }
@@ -306,8 +304,8 @@ void janet_scratch_drop(int32_t start) {
     JanetBuffer *b = &janet_vm.string_scratch;
     b->count = start;
     if (start == 0 && b->capacity > 0x10000) {
-        janet_free(b->data);
-        b->data = NULL;
+        janet_buffer_deinit(b);
+        janet_buffer_init(b, 64);
     }
 }
 

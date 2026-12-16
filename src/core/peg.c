@@ -1964,8 +1964,8 @@ typedef struct {
 } PegCall;
 
 /* Only write tags when grammar use them, other grammars use these dummies */
-static JANET_THREAD_LOCAL JanetBuffer peg_no_tags;
-static JANET_THREAD_LOCAL JanetArray peg_no_tagged_captures;
+static JANET_THREAD_LOCAL JanetBuffer peg_no_tags = {.count = 0, .capacity = 0, .data = NULL};
+static JANET_THREAD_LOCAL JanetArray peg_no_tagged_captures = {.count = 0, .capacity = 0, .data = NULL};
 
 /* Initialize state for peg cfunctions */
 static PegCall peg_cfun_init(int32_t argc, Janet *argv, int get_replace) {

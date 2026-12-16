@@ -1364,6 +1364,7 @@ typedef struct {
     jmp_buf buf;
     Janet payload;
     int coerce_error;
+    int32_t scratch_count;
 } JanetTryState;
 
 /***** END SECTION TYPES *****/
