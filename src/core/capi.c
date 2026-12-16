@@ -143,29 +143,6 @@ void janet_arity(int32_t arity, int32_t min, int32_t max) {
         janet_panicf("arity mismatch, expected at most %d, got %d", max, arity);
 }
 
-#define DEFINE_GETTER(name, NAME, type) \
-type janet_get##name(const Janet *argv, int32_t n) { \
-    Janet x = argv[n]; \
-    if (!janet_checktype(x, JANET_##NAME)) { \
-        janet_panic_type(x, n, JANET_TFLAG_##NAME); \
-    } \
-    return janet_unwrap_##name(x); \
-}
-
-#define DEFINE_OPT(name, type) \
-type janet_opt##name(const Janet *argv, int32_t argc, int32_t n, type dflt) { \
-    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) return dflt; \
-    return janet_get##name(argv, n); \
-}
-
-#define DEFINE_OPTLEN(name, type) \
-type janet_opt##name(const Janet *argv, int32_t argc, int32_t n, int32_t dflt_len) { \
-    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) {\
-        return janet_##name(dflt_len); \
-    }\
-    return janet_get##name(argv, n); \
-}
-
 int janet_getmethod(const uint8_t *method, const JanetMethod *methods, Janet *out) {
     while (methods->name) {
         if (!janet_cstrcmp(method, methods->name)) {
@@ -192,6 +169,29 @@ Janet janet_nextmethod(const JanetMethod *methods, Janet key) {
     } else {
         return janet_wrap_nil();
     }
+}
+
+#define DEFINE_GETTER(name, NAME, type) \
+type janet_get##name(const Janet *argv, int32_t n) { \
+    Janet x = argv[n]; \
+    if (!janet_checktype(x, JANET_##NAME)) { \
+        janet_panic_type(x, n, JANET_TFLAG_##NAME); \
+    } \
+    return janet_unwrap_##name(x); \
+}
+
+#define DEFINE_OPT(name, type) \
+type janet_opt##name(const Janet *argv, int32_t argc, int32_t n, type dflt) { \
+    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) return dflt; \
+    return janet_get##name(argv, n); \
+}
+
+#define DEFINE_OPTLEN(name, type) \
+type janet_opt##name(const Janet *argv, int32_t argc, int32_t n, int32_t dflt_len) { \
+    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) {\
+        return janet_##name(dflt_len); \
+    }\
+    return janet_get##name(argv, n); \
 }
 
 DEFINE_GETTER(number, NUMBER, double)
@@ -307,53 +307,56 @@ int janet_symeq(Janet x, const char *cstring) {
     return janet_strlike_cmp(JANET_SYMBOL, x, cstring);
 }
 
-int32_t janet_getinteger(const Janet *argv, int32_t n) {
-    Janet x = argv[n];
-    if (!janet_checkint(x)) {
-        janet_panicf("bad slot #%d, expected 32 bit signed integer, got %v", n, x);
-    }
-    return janet_unwrap_integer(x);
+#define DEFINE_INTCHECK(name) \
+int janet_check##name(Janet x) { \
+    if (!janet_checktype(x, JANET_NUMBER)) return 0; \
+    double dval = janet_unwrap_number(x); \
+    return janet_check##name##range(dval); \
 }
 
-uint32_t janet_getuinteger(const Janet *argv, int32_t n) {
-    Janet x = argv[n];
-    if (!janet_checkuint(x)) {
-        janet_panicf("bad slot #%d, expected 32 bit unsigned integer, got %v", n, x);
-    }
-    return (uint32_t) janet_unwrap_number(x);
+#define DEFINE_INTGETTER(name, check, type, desc) \
+type janet_get##name(const Janet *argv, int32_t n) { \
+    Janet x = argv[n]; \
+    if (!janet_check##check(x)) { \
+        janet_panicf("bad slot #%d, expected " desc ", got %v", n, x); \
+    } \
+    return (type) janet_unwrap_number(x); \
 }
 
-int16_t janet_getinteger16(const Janet *argv, int32_t n) {
-    Janet x = argv[n];
-    if (!janet_checkint16(x)) {
-        janet_panicf("bad slot #%d, expected 16 bit signed integer, got %v", n, x);
+DEFINE_INTCHECK(int)
+DEFINE_INTCHECK(uint)
+DEFINE_INTCHECK(int64)
+DEFINE_INTCHECK(uint64)
+DEFINE_INTCHECK(int16)
+DEFINE_INTCHECK(uint16)
+DEFINE_INTCHECK(int8)
+DEFINE_INTCHECK(uint8)
+
+int janet_checksize(Janet x) {
+    if (!janet_checktype(x, JANET_NUMBER))
+        return 0;
+    double dval = janet_unwrap_number(x);
+    if (dval != (double)((size_t) dval)) return 0;
+#ifdef JANET_PLAN9
+    return dval <= SIZE_MAX;
+#else
+    if (SIZE_MAX > JANET_INTMAX_INT64) {
+        return dval <= JANET_INTMAX_INT64;
+    } else {
+        return dval <= SIZE_MAX;
     }
-    return (int16_t) janet_unwrap_number(x);
+#endif
 }
 
-uint16_t janet_getuinteger16(const Janet *argv, int32_t n) {
-    Janet x = argv[n];
-    if (!janet_checkuint16(x)) {
-        janet_panicf("bad slot #%d, expected 16 bit unsigned integer, got %v", n, x);
-    }
-    return (uint16_t) janet_unwrap_number(x);
-}
+DEFINE_INTGETTER(integer, int, int32_t, "32 bit signed integer")
+DEFINE_INTGETTER(uinteger, uint, uint32_t, "32 bit unsigned integer")
+DEFINE_INTGETTER(integer16, int16, int16_t, "16 bit signed integer")
+DEFINE_INTGETTER(uinteger16, uint16, uint16_t, "16 bit unsigned integer")
+DEFINE_INTGETTER(integer8, int8, int8_t, "8 bit signed integer")
+DEFINE_INTGETTER(uinteger8, uint8, uint8_t, "8 bit unsigned integer")
 
-int8_t janet_getinteger8(const Janet *argv, int32_t n) {
-    Janet x = argv[n];
-    if (!janet_checkint8(x)) {
-        janet_panicf("bad slot #%d, expected 8 bit signed integer, got %v", n, x);
-    }
-    return (int8_t) janet_unwrap_number(x);
-}
-
-uint8_t janet_getuinteger8(const Janet *argv, int32_t n) {
-    Janet x = argv[n];
-    if (!janet_checkuint8(x)) {
-        janet_panicf("bad slot #%d, expected 8 bit unsigned integer, got %v", n, x);
-    }
-    return (uint8_t) janet_unwrap_number(x);
-}
+#undef DEFINE_INTCHECK
+#undef DEFINE_INTGETTER
 
 int64_t janet_getinteger64(const Janet *argv, int32_t n) {
 #ifdef JANET_INT_TYPES
