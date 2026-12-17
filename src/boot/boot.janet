@@ -739,11 +739,20 @@
 
 (defmacro seq
   ``Similar to `loop`, but accumulates the loop body into an array and returns that.
-  See `loop` for details.``
+  See `loop` for details.
+
+  An initial `:into` specifies which array to accumulate into: 
+  * `(seq [:into my-array k :keys x] k)` ``
   [head & body]
   (def $accum (gensym))
   (check-empty-body body)
-  ~(do (def ,$accum @[]) (as-macro ,loop ,head (,put ,$accum (,length ,$accum) (do ,;body))) ,$accum))
+  (let [into? (= :into (get head 0))
+        init (if into? (in head 1) @[])
+        bindings (if into? (tuple/slice head 2) head)]
+    ~(do
+       (def ,$accum ,init)
+       (as-macro ,loop ,bindings (,put ,$accum (,length ,$accum) (do ,;body)))
+       ,$accum)))
 
 (defmacro catseq
   ``Similar to `loop`, but concatenates each element from the loop body into an array and returns that.
@@ -1914,6 +1923,8 @@
     (put container key (in d key)))
   container)
 
+(defn- collection-array [x] (array/new (if (lengthable? x) (length x) 0)))
+
 (defn keys
   ``
   Get the keys of `x` as an array.
@@ -1922,15 +1933,7 @@
   suitable `next` method.
   ``
   [x]
-  (if (lengthable? x)
-    (do
-      (def arr (array/new-filled (length x)))
-      (var i 0)
-      (eachk k x
-        (put arr i k)
-        (++ i))
-      arr)
-    (seq [k :keys x] k)))
+  (seq [:into (collection-array x) k :keys x] k))
 
 (defn values
   ``
@@ -1940,15 +1943,9 @@
   with suitable `get` and `next` methods.
   ``
   [x]
-  (if (lengthable? x)
-    (do
-      (def arr (array/new-filled (length x)))
-      (var i 0)
-      (each v x
-        (put arr i v)
-        (++ i))
-      arr)
-    (seq [v :in x] v)))
+  (if (indexed? x)
+    (array/slice x)
+    (seq [:into (collection-array x) v :in x] v)))
 
 (defn pairs
   ``
@@ -1959,15 +1956,7 @@
   suitable `get` and `in` methods.
   ``
   [x]
-  (if (lengthable? x)
-    (do
-      (def arr (array/new-filled (length x)))
-      (var i 0)
-      (eachp p x
-        (put arr i p)
-        (++ i))
-      arr)
-    (seq [p :pairs x] p)))
+  (seq [:into (collection-array x) p :pairs x] p))
 
 (defn frequencies
   ``
