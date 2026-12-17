@@ -1642,12 +1642,12 @@
   ``Do a post-order traversal of a data structure and call `(f x)`
   on every visitation.``
   [f form]
-  (f (walk (fn [x] (postwalk f x)) form)))
+  ((fn postwalk [x] (f (walk postwalk x))) form))
 
 (defn prewalk
   "Similar to `postwalk`, but do pre-order traversal."
   [f form]
-  (walk (fn [x] (prewalk f x)) (f form)))
+  ((fn prewalk [x] (walk prewalk (f x))) form))
 
 (defmacro as->
   ``Thread forms together, replacing `as` in `forms` with the value
