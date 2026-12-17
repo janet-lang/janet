@@ -1559,31 +1559,28 @@
                         (tuple/slice after)
                         after)))
 
+(defn- thread
+  [x forms last? short?]
+  (defn fop [prev n]
+    (def [h t] (if (= :tuple (type n)) [(in n 0) (array/slice n 1)] [n @[]]))
+    (def arg (if short? (gensym) prev))
+    (def form (keep-syntax! n (if last? (array/concat @[h] t @[arg]) (array/concat @[h arg] t))))
+    (if short? ~(as-macro ,let [,arg ,prev] (if ,arg ,form)) form))
+  (reduce fop x forms))
+
 (defmacro ->
   ``Threading macro. Inserts x as the second value in the first form
   in `forms`, and inserts the modified first form into the second form
   in the same manner, and so on. Useful for expressing pipelines of data.``
   [x & forms]
-  (defn fop [last n]
-    (def [h t] (if (= :tuple (type n))
-                 (tuple (in n 0) (array/slice n 1))
-                 (tuple n @[])))
-    (def parts (array/concat @[h last] t))
-    (keep-syntax! n parts))
-  (reduce fop x forms))
+  (thread x forms false false))
 
 (defmacro ->>
   ``Threading macro. Inserts x as the last value in the first form
   in `forms`, and inserts the modified first form into the second form
   in the same manner, and so on. Useful for expressing pipelines of data.``
   [x & forms]
-  (defn fop [last n]
-    (def [h t] (if (= :tuple (type n))
-                 (tuple (in n 0) (array/slice n 1))
-                 (tuple n @[])))
-    (def parts (array/concat @[h] t @[last]))
-    (keep-syntax! n parts))
-  (reduce fop x forms))
+  (thread x forms true false))
 
 (defmacro -?>
   ``Short circuit threading macro. Inserts x as the second value in the first form
@@ -1592,14 +1589,7 @@
   if an intermediate value is nil.
   Useful for expressing pipelines of data.``
   [x & forms]
-  (defn fop [last n]
-    (def [h t] (if (= :tuple (type n))
-                 (tuple (in n 0) (array/slice n 1))
-                 (tuple n @[])))
-    (def sym (gensym))
-    (def parts (array/concat @[h sym] t))
-    ~(as-macro ,let [,sym ,last] (if ,sym ,(keep-syntax! n parts))))
-  (reduce fop x forms))
+  (thread x forms false true))
 
 (defmacro -?>>
   ``Short circuit threading macro. Inserts x as the last value in the first form
@@ -1608,14 +1598,7 @@
   if an intermediate value is nil.
   Useful for expressing pipelines of data.``
   [x & forms]
-  (defn fop [last n]
-    (def [h t] (if (= :tuple (type n))
-                 (tuple (in n 0) (array/slice n 1))
-                 (tuple n @[])))
-    (def sym (gensym))
-    (def parts (array/concat @[h] t @[sym]))
-    ~(as-macro ,let [,sym ,last] (if ,sym ,(keep-syntax! n parts))))
-  (reduce fop x forms))
+  (thread x forms true true))
 
 (defn- walk-ind [f form]
   (def ret @[])
