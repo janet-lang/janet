@@ -1825,6 +1825,24 @@
   (loop [k :in ks :while (not (nil? d))] (set d (get d k)))
   (if (= nil d) dflt d))
 
+(defmacro- in-path
+  [x ks & body]
+  ~(do
+     (var d ,x)
+     (def len-1 (- (length ,ks) 1))
+     (if (< len-1 0) (error "expected at least 1 key in ks"))
+     (forv i 0 len-1
+       (def k (get ,ks i))
+       (def v (get d k))
+       (if (= nil v)
+         (let [newv (table)]
+           (put d k newv)
+           (set d newv))
+         (set d v)))
+     (def last-key (get ,ks len-1))
+     ,;body
+     ,x))
+
 (defn update-in
   ``
   Update a value in `x`. Looks into a nested spot in `x` identified by
@@ -1840,21 +1858,7 @@
   `length` methods.
   ``
   [x ks f & args]
-  (var d x)
-  (def len-1 (- (length ks) 1))
-  (if (< len-1 0) (error "expected at least 1 key in ks"))
-  (forv i 0 len-1
-    (def k (get ks i))
-    (def v (get d k))
-    (if (= nil v)
-      (let [newv (table)]
-        (put d k newv)
-        (set d newv))
-      (set d v)))
-  (def last-key (get ks len-1))
-  (def last-val (get d last-key))
-  (put d last-key (f last-val ;args))
-  x)
+  (in-path x ks (put d last-key (f (get d last-key) ;args))))
 
 (defn put-in
   ``
@@ -1869,21 +1873,7 @@
   `length` methods.
   ``
   [x ks val]
-  (var d x)
-  (def len-1 (- (length ks) 1))
-  (if (< len-1 0) (error "expected at least 1 key in ks"))
-  (forv i 0 len-1
-    (def k (get ks i))
-    (def v (get d k))
-    (if (= nil v)
-      (let [newv (table)]
-        (put d k newv)
-        (set d newv))
-      (set d v)))
-  (def last-key (get ks len-1))
-  (def last-val (get d last-key))
-  (put d last-key val)
-  x)
+  (in-path x ks (put d last-key val)))
 
 (defn update
   ``
