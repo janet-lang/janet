@@ -743,7 +743,16 @@
   [head & body]
   (def $accum (gensym))
   (check-empty-body body)
-  ~(do (def ,$accum @[]) (as-macro ,loop ,head (,array/push ,$accum (do ,;body))) ,$accum))
+  (if (and (= 3 (length head)) (in {:in true :keys true :pairs true} (in head 1)))
+    (with-syms [ds i]
+      ~(do
+         (def ,ds ,(in head 2))
+         (def ,$accum (if (,lengthable? ,ds) (,array/new-filled (,length ,ds)) @[]))
+         (var ,i 0)
+         (as-macro ,loop [,(in head 0) ,(in head 1) ,ds] (,put ,$accum ,i (do ,;body)) (as-macro ,++ ,i))
+         (if (,< ,i (,length ,$accum)) (,array/remove ,$accum ,i (,- (,length ,$accum) ,i)))
+         ,$accum))
+    ~(do (def ,$accum @[]) (as-macro ,loop ,head (,array/push ,$accum (do ,;body))) ,$accum)))
 
 (defmacro catseq
   ``Similar to `loop`, but concatenates each element from the loop body into an array and returns that.
@@ -1939,15 +1948,7 @@
   suitable `next` method.
   ``
   [x]
-  (if (lengthable? x)
-    (do
-      (def arr (array/new-filled (length x)))
-      (var i 0)
-      (eachk k x
-        (put arr i k)
-        (++ i))
-      arr)
-    (seq [k :keys x] k)))
+  (seq [k :keys x] k))
 
 (defn values
   ``
@@ -1957,15 +1958,7 @@
   with suitable `get` and `next` methods.
   ``
   [x]
-  (if (lengthable? x)
-    (do
-      (def arr (array/new-filled (length x)))
-      (var i 0)
-      (each v x
-        (put arr i v)
-        (++ i))
-      arr)
-    (seq [v :in x] v)))
+  (seq [v :in x] v))
 
 (defn pairs
   ``
@@ -1976,15 +1969,7 @@
   suitable `get` and `in` methods.
   ``
   [x]
-  (if (lengthable? x)
-    (do
-      (def arr (array/new-filled (length x)))
-      (var i 0)
-      (eachp p x
-        (put arr i p)
-        (++ i))
-      arr)
-    (seq [p :pairs x] p)))
+  (seq [p :pairs x] p))
 
 (defn frequencies
   ``
