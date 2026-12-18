@@ -347,4 +347,17 @@ neldb\0\0\0\xD8\x05printG\x01\0\xDE\xDE\xDE'\x03\0marshal_tes/\x02
   (assert (= 7 (resume (unmarshal tampered)))
           "unmarshal fiber frame with off stack env"))
 
+# Marshalling a closure captured from a live fiber read the parent funcdef's
+# closure_bitset unconditionally. An assembled function can hold a (clo ...)
+# that captures the current frame without the parent ever getting a
+# closure_bitset, so the bitset was NULL and marshal_one_env dereferenced it.
+(do
+  (def marshaller (fn [c] (marshal c m-lookup)))
+  (def f (asm ~{:arity 1 :min-arity 1 :max-arity 1 :slotcount 4
+                :bytecode [(clo 1 0) (movn 2 1) (push 2) (call 3 0) (ret 3)]
+                :defs @[@{:arity 0 :slotcount 1 :bytecode [(ldi 0 0) (ret 0)]
+                          :environments @[-1]}]}))
+  (assert (buffer? (f marshaller))
+          "marshal live-fiber closure with no closure bitset"))
+
 (end-suite)
