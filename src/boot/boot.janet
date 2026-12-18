@@ -1004,85 +1004,105 @@
 ###
 ###
 
-(defmacro- median-of-three
-  [x y z]
-  ~(if (<= ,x ,y)
-     (if (<= ,y ,z) ,y (if (<= ,z ,x) ,x ,z))
-     (if (<= ,z ,y) ,y (if (<= ,x ,z) ,x ,z))))
-
-(defmacro- sort-partition-template
-  [ind before? left right pivot]
+# non-hygenic, so -mysim to avoid colisions
+(defmacro- sort-template [a-mysim before? &opt v]
+  (defn also [& forms] (if v forms []))
+  (defn slice [s]
+    ~(if (array? ,s)
+       (array/slice ,s mid-mysim hi-mysim) # array/slice is c memcpy, faster than Janet loops
+       (seq [i-mysim :range [mid-mysim hi-mysim]] (in ,s i-mysim))))
+  # Insert a right element by shifting strictly greater left elements backwards.
+  (defn place [s vs j offset]
+    ~(do
+       (def r-mysim (in ,s ,j))
+       ,;(also ~(def vr-mysim (in ,vs ,j)))
+       (while (>= i-mysim lo-mysim)
+         (def l-mysim (in ,a-mysim i-mysim))
+         (unless (,before? r-mysim l-mysim) (break))
+         (put ,a-mysim (+ i-mysim ,offset) l-mysim)
+         ,;(also ~(put ,v (+ i-mysim ,offset) (in ,v i-mysim)))
+         (-- i-mysim))
+       (put ,a-mysim (+ i-mysim ,offset) r-mysim)
+       ,;(also ~(put ,v (+ i-mysim ,offset) vr-mysim))))
+  (defn insert [start hi]
+    ~(for j-mysim ,start ,hi
+       (var i-mysim (- j-mysim 1))
+       ,(place a-mysim v 'j-mysim 1)))
   ~(do
-     (while (,before? (in ,ind ,left) ,pivot) (++ ,left))
-     (while (,before? ,pivot (in ,ind ,right)) (-- ,right))))
-
-(defn- sort-help [a lo hi before?]
-  (when (< lo hi)
-    (def [x y z] [(in a lo)
-                  (in a (div (+ lo hi) 2))
-                  (in a hi)])
-    (def pivot (median-of-three x y z))
-    (var left lo)
-    (var right hi)
-    (while true
-      (case before?
-        < (sort-partition-template a < left right pivot)
-        > (sort-partition-template a > left right pivot)
-        (sort-partition-template a before? left right pivot))
-      (when (<= left right)
-        (def tmp (in a left))
-        (set (a left) (in a right))
-        (set (a right) tmp)
-        (++ left)
-        (-- right))
-      (if (>= left right) (break)))
-    (if (< lo right)
-      (sort-help a lo right before?))
-    (if (< left hi)
-      (sort-help a left hi before?)))
-  a)
+     # Avoid recursive closure allocation for small input
+     (if (<= (length ,a-mysim) 16) # 16 is intentional cutoff, after benchmarking
+       (do
+         (def lo-mysim 0)
+         ,(insert 1 ~(length ,a-mysim)))
+       (do
+         (defn rec-mysim [lo-mysim hi-mysim known-mysim]
+           (var end-mysim known-mysim)
+           (while (< end-mysim hi-mysim)
+             (if (,before? (in ,a-mysim end-mysim) (in ,a-mysim (- end-mysim 1))) (break))
+             (++ end-mysim))
+           (if (<= (- hi-mysim lo-mysim) 16)
+             ,(insert 'end-mysim 'hi-mysim)
+             (when (< end-mysim hi-mysim)
+               # For adaptivity don't split known run, otherwise bisect
+               (def mid-mysim (max end-mysim (div (+ lo-mysim hi-mysim) 2)))
+               (when (< end-mysim mid-mysim) (rec-mysim lo-mysim mid-mysim end-mysim))
+               (rec-mysim mid-mysim hi-mysim (+ mid-mysim 1))
+               (when (,before? (in ,a-mysim mid-mysim) (in ,a-mysim (- mid-mysim 1)))
+                 (def scratch-mysim ,(slice a-mysim))
+                 ,;(also ~(def vscratch-mysim ,(slice v)))
+                 (var i-mysim (- mid-mysim 1))
+                 (loop [j-mysim :down-to [(- (length scratch-mysim) 1) 0]]
+                   ,(place 'scratch-mysim 'vscratch-mysim 'j-mysim '(+ j-mysim 1)))))))
+         (rec-mysim 0 (length ,a-mysim) 1)))
+     ,a-mysim))
 
 (defn sort
   ``
-  Sorts `x` in-place, and returns it. Uses quick-sort and is not a
-  stable sort. If a `before?` comparator function is provided, sorts
-  elements using that, otherwise uses `<`.
+  Sort `x` in place with merge sort and return result. If a `before?`
+  comparator function is provided, sort elements using that, otherwise
+  use `<`. Equal elements maintain original order on ties.
 
   `x` can be a buffer, array, or abstract type with suitable `get`,
   `put`, and `length` methods.
   ``
   [x &opt before?]
-  (default before? <)
-  (sort-help x 0 (- (length x) 1) before?))
+  # literal < and > compile to single vm instructions
+  (case before?
+    nil (sort-template x <)
+    < (sort-template x <)
+    > (sort-template x >)
+    (sort-template x before?)))
 
 (defn sort-by
   ``
-  Sorts `x` in-place by calling a function `f` on each element and
-  comparing the results with `<`.
+  Sort `x` in place by calling a function `f` on each element and comparing
+  the results with `<`. Equal elements maintain original order on ties.
 
   `x` can be a buffer, array, or abstract type with suitable `get`,
   `put`, and `length` methods.
   ``
   [f x]
-  (sort x (fn :sort-by-comp [i j] (< (f i) (f j)))))
+  (def ks (seq [i :range [0 (length x)]] (f (in x i))))
+  (sort-template ks < x)
+  x)
 
 (defn sorted
   ``
-  Returns a new sorted array based on an indexed type `ind`. If a
-  `before?` comparator function is provided, sorts elements using
-  that, otherwise uses `<`.
+  Return a new sorted array based on an indexed type `ind`. If a
+  `before?` comparator function is provided, sort elements using
+  that, otherwise use `<`.
   ``
   [ind &opt before?]
   (sort (array/slice ind) before?))
 
 (defn sorted-by
   ``
-  Returns a new sorted array based on an indexed type `ind`.
-  Comparison is done by invoking a function `f` on each element and
+  Return a new sorted array based on an indexed type `ind`.
+  Compare by invoking a function `f` on each element and
   comparing the results with `<`.
   ``
   [f ind]
-  (sorted ind (fn :sorted-by-comp [x y] (< (f x) (f y)))))
+  (sort-by f (array/slice ind)))
 
 (defn reduce
   ``
