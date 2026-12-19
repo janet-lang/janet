@@ -64,6 +64,23 @@
     if (!(c)) JANET_EXIT((m)); \
 } while (0)
 
+/* Embed bitset into array of uint32_ts */
+static inline void bs_set_bit(uint32_t *bitset, int32_t index) {
+    bitset[index >> 5] |= (uint32_t)1 << (index & 0x1F);
+}
+static inline void bs_clear_bit(uint32_t *bitset, int32_t index) {
+    bitset[index >> 5] &= ~((uint32_t)1 << (index & 0x1F));
+}
+static inline int bs_read_bit(const uint32_t *bitset, int32_t index) {
+    return !!(bitset[index >> 5] & ((uint32_t)1 << (index & 0x1F)));
+}
+
+static inline void byteset_init(uint32_t set[8], JanetByteView view) {
+    memset(set, 0, 8 * sizeof(uint32_t));
+    for (int32_t i = 0; i < view.len; i++)
+        bs_set_bit(set, view.bytes[i]);
+}
+
 /* Utils */
 uint32_t janet_hash_mix(uint32_t input, uint32_t more);
 int32_t janet_hash_u64(uint64_t h);

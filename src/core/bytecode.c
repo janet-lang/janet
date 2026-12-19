@@ -28,25 +28,6 @@
 #include "vector.h"
 #endif
 
-/* Bitsets */
-
-/* Embed bitset into array of uint32_ts */
-static uint32_t bs_mask(int32_t index) {
-    return ((uint32_t)1) << (index & 0x1F);
-}
-static uint32_t bs_indx(int32_t index) {
-    return index >> 5;
-}
-static void bs_set_bit(uint32_t *bitset, int32_t index) {
-    bitset[bs_indx(index)] |= bs_mask(index);
-}
-static void bs_clear_bit(uint32_t *bitset, int32_t index) {
-    bitset[bs_indx(index)] &= ~(bs_mask(index));
-}
-static int bs_read_bit(uint32_t *bitset, int32_t index) {
-    return (bitset[bs_indx(index)] & bs_mask(index)) ? 1 : 0;
-}
-
 /* Look up table for instructions */
 const enum JanetInstructionType janet_instructions[JOP_INSTRUCTION_COUNT] = {
     JINT_0, /* JOP_NOOP, */
@@ -216,7 +197,7 @@ static BytecodeBB *janet_bytecode_basic_blocks(JanetFuncDef *def, int32_t *n_blo
         uint32_t done;
         do {
             pc++;
-            done = (pc >= len) || (bitmap[pc >> 5] & (((uint32_t)1) << (pc & 0x1F)));
+            done = (pc >= len) || bs_read_bit(bitmap, pc);
         } while (!done);
         janet_assert(pc <= len, "bad block end");
         bb.end = pc;
@@ -852,10 +833,8 @@ void janet_bytecode_dead_code(JanetFuncDef *def) {
         int32_t pc = janet_v_last(pcstack);
         janet_v_pop(pcstack);
         while (pc < len) {
-            int32_t index = pc >> 5;
-            int32_t mask = ((uint32_t)1) << (pc & 0x1F);
-            if (visited_bitmap[index] & mask) break;
-            visited_bitmap[index] |= mask;
+            if (bs_read_bit(visited_bitmap, pc)) break;
+            bs_set_bit(visited_bitmap, pc);
             switch (code[pc] & 0x7F) {
                 default:
                     pc++;
@@ -881,7 +860,7 @@ void janet_bytecode_dead_code(JanetFuncDef *def) {
         }
     }
     for (int32_t pc = 0; pc < len; pc++) {
-        if (!(visited_bitmap[pc >> 5] & (((uint32_t)1) << (pc & 0x1F)))) {
+        if (!bs_read_bit(visited_bitmap, pc)) {
             code[pc] = JOP_NOOP;
         }
     }

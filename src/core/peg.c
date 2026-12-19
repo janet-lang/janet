@@ -252,9 +252,7 @@ tail:
 
         case RULE_SET: {
             if (text >= s->text_end) return NULL;
-            uint32_t word = rule[1 + (text[0] >> 5)];
-            uint32_t mask = (uint32_t)1 << (text[0] & 0x1F);
-            return (word & mask)
+            return bs_read_bit(rule + 1, text[0])
                    ? text + 1
                    : NULL;
         }
@@ -1015,10 +1013,6 @@ static void emit_3(Reserve r, uint32_t op, uint32_t arg1, uint32_t arg2, uint32_
  * Specials
  */
 
-static void bitmap_set(uint32_t *bitmap, uint8_t c) {
-    bitmap[c >> 5] |= ((uint32_t)1) << (c & 0x1F);
-}
-
 static void spec_range(Builder *b, int32_t argc, const Janet *argv) {
     peg_arity(b, argc, 1, -1);
     if (argc == 1) {
@@ -1033,7 +1027,7 @@ static void spec_range(Builder *b, int32_t argc, const Janet *argv) {
         for (int32_t i = 0; i < argc; i++) {
             const uint8_t *str = peg_getrange(b, argv[i]);
             for (uint32_t c = str[0]; c <= str[1]; c++)
-                bitmap_set(bitmap, c);
+                bs_set_bit(bitmap, c);
         }
         emit_rule(r, RULE_SET, 8, bitmap);
     }
@@ -1043,9 +1037,8 @@ static void spec_set(Builder *b, int32_t argc, const Janet *argv) {
     peg_fixarity(b, argc, 1);
     Reserve r = reserve(b, 9);
     const uint8_t *str = peg_getset(b, argv[0]);
-    uint32_t bitmap[8] = {0};
-    for (int32_t i = 0; i < janet_string_length(str); i++)
-        bitmap_set(bitmap, str[i]);
+    uint32_t bitmap[8];
+    byteset_init(bitmap, (JanetByteView){str, janet_string_length(str)});
     emit_rule(r, RULE_SET, 8, bitmap);
 }
 

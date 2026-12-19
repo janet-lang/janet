@@ -484,18 +484,6 @@ JANET_CORE_FN(cfun_string_split,
     return janet_wrap_array(array);
 }
 
-static void byteset_init(uint32_t set[8], JanetByteView view) {
-    memset(set, 0, 8 * sizeof(uint32_t));
-    for (int32_t i = 0; i < view.len; i++) {
-        uint8_t x = view.bytes[i];
-        set[x >> 5] |= (uint32_t) 1 << (x & 31);
-    }
-}
-
-static int byteset_has(const uint32_t set[8], uint8_t x) {
-    return !!(set[x >> 5] & ((uint32_t) 1 << (x & 31)));
-}
-
 JANET_CORE_FN(cfun_string_checkset,
               "(string/check-set set-bytes bytes)",
               "Checks that only bytes from `set-bytes` are contained in "
@@ -508,7 +496,7 @@ JANET_CORE_FN(cfun_string_checkset,
     uint32_t bitset[8];
     byteset_init(bitset, set);
     for (int32_t i = 0; i < str.len; i++)
-        if (!byteset_has(bitset, str.bytes[i])) return janet_wrap_false();
+        if (!bs_read_bit(bitset, str.bytes[i])) return janet_wrap_false();
     return janet_wrap_true();
 }
 
@@ -620,9 +608,9 @@ static Janet trim_help(int32_t argc, Janet *argv, int left, int right) {
     if (argc == 2) byteset_init(set, janet_getbytes(argv, 1));
     int32_t lo = 0, hi = str.len;
     if (left)
-        while (lo < hi && byteset_has(set, str.bytes[lo])) ++lo;
+        while (lo < hi && bs_read_bit(set, str.bytes[lo])) ++lo;
     if (right)
-        while (hi > lo && byteset_has(set, str.bytes[hi - 1])) --hi;
+        while (hi > lo && bs_read_bit(set, str.bytes[hi - 1])) --hi;
     return janet_stringv(lo ? str.bytes + lo : str.bytes, hi - lo);
 }
 
