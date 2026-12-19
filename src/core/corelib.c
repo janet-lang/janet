@@ -329,49 +329,19 @@ JANET_CORE_FN(janet_core_describe,
     return janet_stringv(b->data, b->count);
 }
 
-JANET_CORE_FN(janet_core_string,
-              "(string & xs)",
-              "Creates a string by concatenating the elements of `xs` together. If an "
-              "element is not a byte sequence, it is converted to bytes via `describe`. "
-              "Returns the new string.") {
-    JanetBuffer *b = janet_buffer(0);
-    for (int32_t i = 0; i < argc; ++i)
-        janet_to_string_b(b, argv[i]);
-    return janet_stringv(b->data, b->count);
-}
+#define BYTE_CONSTRUCTOR(name, type) \
+    JANET_CORE_FN(janet_core_##name, "(" #name " & xs)", \
+                  "Creates a " #name " by concatenating the elements of `xs` together. If an " \
+                  "element is not a byte sequence, it is converted to bytes via `describe`. " \
+                  "Returns the new " #name ".") { \
+        return janet_join_bytes(argc, argv, NULL, type); \
+    }
 
-JANET_CORE_FN(janet_core_symbol,
-              "(symbol & xs)",
-              "Creates a symbol by concatenating the elements of `xs` together. If an "
-              "element is not a byte sequence, it is converted to bytes via `describe`. "
-              "Returns the new symbol.") {
-    JanetBuffer *b = janet_buffer(0);
-    for (int32_t i = 0; i < argc; ++i)
-        janet_to_string_b(b, argv[i]);
-    return janet_symbolv(b->data, b->count);
-}
-
-JANET_CORE_FN(janet_core_keyword,
-              "(keyword & xs)",
-              "Creates a keyword by concatenating the elements of `xs` together. If an "
-              "element is not a byte sequence, it is converted to bytes via `describe`. "
-              "Returns the new keyword.") {
-    JanetBuffer *b = janet_buffer(0);
-    for (int32_t i = 0; i < argc; ++i)
-        janet_to_string_b(b, argv[i]);
-    return janet_keywordv(b->data, b->count);
-}
-
-JANET_CORE_FN(janet_core_buffer,
-              "(buffer & xs)",
-              "Creates a buffer by concatenating the elements of `xs` together. If an "
-              "element is not a byte sequence, it is converted to bytes via `describe`. "
-              "Returns the new buffer.") {
-    JanetBuffer *b = janet_buffer(0);
-    for (int32_t i = 0; i < argc; ++i)
-        janet_to_string_b(b, argv[i]);
-    return janet_wrap_buffer(b);
-}
+BYTE_CONSTRUCTOR(string, JANET_STRING)
+BYTE_CONSTRUCTOR(symbol, JANET_SYMBOL)
+BYTE_CONSTRUCTOR(keyword, JANET_KEYWORD)
+BYTE_CONSTRUCTOR(buffer, JANET_BUFFER)
+#undef BYTE_CONSTRUCTOR
 
 JANET_CORE_FN(janet_core_is_abstract,
               "(abstract? x)",
@@ -409,10 +379,7 @@ JANET_CORE_FN(janet_core_tuple,
 JANET_CORE_FN(janet_core_array,
               "(array & xs)",
               "Creates and returns an array that contains values from `xs`.") {
-    JanetArray *array = janet_array(argc);
-    array->count = argc;
-    safe_memcpy(array->data, argv, argc * sizeof(Janet));
-    return janet_wrap_array(array);
+    JANET_COPY_COLLECTION(JanetArray, janet_array, janet_wrap_array, argv, argc);
 }
 
 JANET_CORE_FN(janet_core_slice,
@@ -425,15 +392,12 @@ JANET_CORE_FN(janet_core_slice,
               "`bytes` method, returns a string.\n"
               "\n"
               "If `x` is an indexed type, returns a tuple.") {
-    JanetRange range;
     JanetByteView bview;
     JanetView iview;
     if (janet_bytes_view(argv[0], &bview.bytes, &bview.len)) {
-        range = janet_getslice(argc, argv);
-        return janet_stringv(bview.bytes + range.start, range.end - range.start);
+        JANET_SLICE(argc, argv, bview, bytes, return janet_stringv(bview.bytes, bview.len));
     } else if (janet_indexed_view(argv[0], &iview.items, &iview.len)) {
-        range = janet_getslice(argc, argv);
-        return janet_wrap_tuple(janet_tuple_n(iview.items + range.start, range.end - range.start));
+        JANET_SLICE(argc, argv, iview, items, return janet_wrap_tuple(janet_tuple_n(iview.items, iview.len)));
     } else {
         janet_panic_type(argv[0], 0, JANET_TFLAG_BYTES | JANET_TFLAG_INDEXED);
     }
