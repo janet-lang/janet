@@ -1597,7 +1597,12 @@ void janet_restore(JanetTryState *state) {
     janet_vm.signal_buf = state->vm_jmp_buf;
     janet_vm.return_reg = state->vm_return_reg;
     janet_vm.coerce_error = state->coerce_error;
-    janet_vm.string_scratch.count = state->scratch_count;
+    /* scratch count = min(scratch capacity, old count) */
+    if (janet_vm.string_scratch.capacity < state->scratch_count) {
+        janet_vm.string_scratch.count = janet_vm.string_scratch.capacity;
+    } else {
+        janet_vm.string_scratch.count = state->scratch_count;
+    }
 }
 
 static JanetSignal janet_continue_no_check(JanetFiber *fiber, Janet in, Janet *out) {

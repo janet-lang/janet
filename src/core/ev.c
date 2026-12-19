@@ -1126,6 +1126,7 @@ static int janet_channel_push_with_lock(JanetChannel *channel, Janet x, int mode
             msg.fiber = reader.fiber;
             msg.argi = (int32_t) reader.sched_id;
             msg.argp = channel;
+            msg.argj = janet_wrap_nil();
             if (vm) {
                 janet_ev_post_event(vm, janet_thread_chan_cb, msg);
             }
