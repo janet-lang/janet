@@ -33,6 +33,7 @@
 #include <errno.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <string.h>
 #include <math.h>
 
 #ifdef JANET_EV
@@ -101,6 +102,98 @@ int janet_is_symbol_char(uint8_t c);
 
 extern const char janet_base64[65];
 
+/* Count initial indices with a + i * delta < b. All distances in bytes */
+static inline int32_t blit_split(uintptr_t a, uintptr_t b, int64_t delta, int32_t n) {
+    if (a >= b) return 0;
+    if (!delta) return n;
+    int64_t k = 1 + (int64_t)(b - a - 1) / delta;
+    return k < n ? (int32_t)k : n;
+}
+
+#define JANET_DEFINE_STORAGE_BLIT(NAME, DEST, T, ENSURE, SETCOUNT, ZERO, MAX) \
+static inline DEST *NAME(DEST *dest, int32_t at, const T *src, int32_t start, \
+                        int32_t n, int64_t ds, int64_t ss, const char *error, int incremental) { \
+    if (n < 0) janet_panic(error); \
+    if (!n) return dest; \
+    int64_t step = ds < 0 ? -ds : ds; \
+    int64_t limit = at + 1LL + (n - 1) * step; \
+    if (limit > MAX) janet_panic(error); \
+    int32_t end = (int32_t)limit; \
+    src += start; \
+    if (n == 1 && at == dest->count) { \
+        T value = *src; \
+        if (end > dest->capacity) ENSURE(dest, end, 2); \
+        dest->data[dest->count++] = value; \
+        return dest; \
+    } \
+    if (end > dest->capacity) { \
+        uintptr_t offset = (uintptr_t)src - (uintptr_t)dest->data; \
+        size_t cap = (size_t)dest->capacity * sizeof(T); \
+        int64_t size = incremental ? dest->capacity : end; \
+        while (size < end) size = 2 * (size + 1); \
+        ENSURE(dest, size > MAX ? MAX : (int32_t)size, incremental ? 1 : 2); \
+        if (offset < cap) src = dest->data + offset / sizeof(T); \
+    } \
+    T *out = dest->data + at; \
+    /* Contiguous copy */ \
+    if (ds == 1 && ss == 1) { \
+        memmove(out, src, (size_t)n * sizeof(T)); \
+    /* Disjoint step ranges */ \
+    } else if ((uintptr_t)src >= (uintptr_t)(dest->data + end) || \
+               (uintptr_t)out > (uintptr_t)(src + (n - 1) * ss)) { \
+        if (step > 1 && end > dest->count) SETCOUNT(dest, end); \
+        if (ds < 0) out = dest->data + end - 1; \
+        for (int64_t i = 0; i < n; i++) out[i * ds] = src[i * ss]; \
+    /* Overlapping step ranges */ \
+    } else { \
+        if (out != src || step != ss) { \
+            /* Split at crossing point by copying left forward and right back*/ \
+            int spread = step > ss; \
+            uintptr_t d = (uintptr_t)out, s = (uintptr_t)src; \
+            int32_t k = spread ? blit_split(d, s, (step - ss) * (int64_t)sizeof(T), n) \
+                               : blit_split(s, d, (ss - step) * (int64_t)sizeof(T), n); \
+            for (int64_t i = spread ? 0 : k; i < (spread ? k : n); i++) out[i * step] = src[i * ss]; \
+            for (int64_t i = spread ? n : k; i-- > (spread ? k : 0);) out[i * step] = src[i * ss]; \
+        } \
+        /* Restore negative step by reversing in place */ \
+        if (ds < 0) for (int64_t i = 0, j = end - at - 1; i < j; i += step, j -= step) { \
+            T tmp = out[i]; out[i] = out[j]; out[j] = tmp; \
+        } \
+        /* Read source before filling gaps (to avoid aliasing problem) */
+        if (step > 1) for (int64_t j = end - 1; j > dest->count; j -= step) \
+            for (int64_t i = j - 1; i > j - step && i >= dest->count; i--) dest->data[i] = ZERO; \
+    } \
+    if (end > dest->count) dest->count = end; \
+    return dest; \
+}
+
+#define JANET_DEFINE_BLIT(NAME, DEST, GETDEST, VIEW, GETVIEW, FIELD, BLIT, ERROR, SOURCES, FILL) \
+    JANET_CORE_FN(cfun_##NAME##_blit, \
+                  "(" #NAME "/blit dest src &opt dest-start src-start src-end dest-step src-step)", \
+                  "Overwrite `dest` with `src` (" SOURCES ") and return `dest`. \n\n" \
+                  "Optional indices indicate which part of `src` to copy into which part of `dest`, if negative they index from the end. " \
+                  "Optional steps (default 1) for `src` and `dest` let you e.g. take every 2nd value " \
+                  "from `src` and write them in every 3rd position of `dest`. If negative, steps start at " \
+                  "the end of their range. Indices skipped past `dest`'s original length filled with " FILL ".") { \
+        janet_arity(argc, 2, 7); \
+        DEST *dest = GETDEST(argv, 0); \
+        VIEW src = GETVIEW(argv, 1); \
+        int32_t at = 0, start = 0, end = src.len; \
+        if (argc > 2 && !janet_checktype(argv[2], JANET_NIL)) at = janet_gethalfrange(argv, 2, dest->count, "dest-start"); \
+        if (argc > 3 && !janet_checktype(argv[3], JANET_NIL)) start = janet_gethalfrange(argv, 3, src.len, "src-start"); \
+        if (argc > 4 && !janet_checktype(argv[4], JANET_NIL)) end = janet_gethalfrange(argv, 4, src.len, "src-end"); \
+        int64_t ds = janet_optinteger(argv, argc, 5, 1); \
+        int64_t ss = janet_optinteger(argv, argc, 6, 1); \
+        if (!ds || !ss) janet_panic("blit step must be nonzero"); \
+        if (end <= start) return argv[0]; \
+        int64_t step = ss < 0 ? -ss : ss; \
+        int32_t n = step == 1 ? end - start : 1 + (int32_t)((end - start - 1) / step); \
+        /* Normalize to a positive step by reversing both */ \
+        if (ss < 0) { ds = -ds; start = end - 1 - (int32_t)((n - 1) * step); } \
+        BLIT(dest, at, src.FIELD, start, n, ds, step, ERROR, 0); \
+        return argv[0]; \
+    }
+
 JanetRange janet_slice_range(int32_t argc, const Janet *argv, int32_t length);
 
 #define JANET_SLICE(argc, argv, view, field, result) do { \
@@ -108,14 +201,6 @@ JanetRange janet_slice_range(int32_t argc, const Janet *argv, int32_t length);
     if (range_.start) (view).field += range_.start; \
     (view).len = range_.end - range_.start; \
     result; \
-} while (0)
-
-#define JANET_COPY_COLLECTION(type, alloc, wrap, src, len) do { \
-    int32_t len_ = (len); \
-    type *out_ = alloc(len_); \
-    if (len_) memcpy(out_->data, (src), (size_t)len_ * sizeof(*out_->data)); \
-    out_->count = len_; \
-    return wrap(out_); \
 } while (0)
 
 #define JANET_DEFINE_SLICE(name, arg, doc, viewtype, getview, field, result) \

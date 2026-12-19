@@ -105,5 +105,18 @@
   (assert (deep= (put @[] 100 10) (put (seq [_ :range [0 101]] nil) 100 10)) "regression 1714")
   (assert (deep= (put @[] 200 10) (put (seq [_ :range [0 201]] nil) 200 10)) "regression 1714"))
 
+# array/blit
+(assert (deep= (array/blit @[] [1 2 3]) @[1 2 3]) "array/blit tuple")
+(assert (deep= (array/blit @[0 0 0] @[1 2] 1) @[0 1 2]) "array/blit dest-start")
+(assert (deep= (array/blit @[] [1 2 3 4 5] nil 1 -2) @[2 3 4]) "array/blit src range")
+(assert (deep= (array/blit @[] [1 2 3] nil nil nil 2) @[1 nil 2 nil 3]) "array/blit dest-step")
+(assert (deep= (array/blit @[] [1 2 3 4 5] nil nil nil 1 -2) @[5 3 1]) "array/blit negative src-step")
+(assert (deep= (array/blit @[9 9 9 9] [1 2] 1 nil nil -2) @[9 2 9 1]) "array/blit negative dest-step")
+(let [a @[1 2 3 4 5 6]]
+  (assert (deep= (array/blit a a nil nil nil 1 2) @[1 3 5 4 5 6]) "array/blit compacts in place")
+  (assert (deep= (array/blit a a nil nil nil -1 1) @[6 5 4 5 3 1]) "array/blit reverses in place"))
+(assert-error "array/blit bytes source" (array/blit @[] "abc"))
+(assert-error "array/blit zero step" (array/blit @[] [1] nil nil nil 1 0))
+
 (end-suite)
 

@@ -3,6 +3,8 @@ All notable changes to this project will be documented in this file.
 
 ## 1.43.2
 - Give `loop` an `:into` to specify where to accumulate: `(let [arr @[1 2 3]] (loop [:into arr x :range [4 7]] x) arr)`
+- Add `array/blit` matching `buffer/blit`, both now taking destination and source steps for reversing and interleaving
+- add `janet_gclive` so abstract types can report owned memory 
 
 ## 1.43.1 - 2026-11-22
 - Fix regression in FFI signature garbage collection from 1.43.0

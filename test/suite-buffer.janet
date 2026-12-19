@@ -22,7 +22,6 @@
 (start-suite)
 
 # Buffer blitting
-# 16ebb1118
 (def b (buffer/new-filled 100))
 (buffer/bit-set b 100)
 (buffer/bit-clear b 100)
@@ -43,6 +42,13 @@
 
 (buffer/blit b2 "abcdefg" 5 6)
 (assert (= (string b2) "joytogjoyto") "buffer/blit 3")
+
+(assert (deep= (buffer/blit @"" "abc" nil nil nil -2) @"c\0b\0a") "buffer/blit negative dest-step")
+(assert (deep= (buffer/blit @"xyz" :abc 1 nil nil -2 -1) @"xazb\0c") "buffer/blit both steps negative")
+(let [b @"abcdef"]
+  (assert (deep= (buffer/blit b b nil nil nil -1 1) @"fedcba") "buffer/blit reverses in place"))
+(assert-error "buffer/blit indexed source" (buffer/blit @"" [65 66]))
+(assert-error "buffer/blit step overflow" (buffer/blit @"" "ab" nil nil nil 2147483647))
 
 # buffer/push
 

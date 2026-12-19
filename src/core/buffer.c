@@ -123,6 +123,11 @@ void janet_buffer_extra(JanetBuffer *buffer, int32_t n) {
     janet_buffer_ensure(buffer, buffer->count + n, 2);
 }
 
+JANET_DEFINE_STORAGE_BLIT(buffer_blit, JanetBuffer, uint8_t, janet_buffer_ensure,
+                          janet_buffer_setcount, 0, INT32_MAX)
+JANET_DEFINE_BLIT(buffer, JanetBuffer, janet_getbuffer, JanetByteView, janet_getbytes,
+                  bytes, buffer_blit, "buffer blit out of range", "bytes value", "zero")
+
 /* Push a cstring to buffer */
 void janet_buffer_push_cstring(JanetBuffer *buffer, const char *cstring) {
     int32_t len = (int32_t) strlen(cstring);
@@ -143,9 +148,7 @@ void janet_buffer_push_string(JanetBuffer *buffer, const uint8_t *string) {
 
 /* Push a single byte to the buffer */
 void janet_buffer_push_u8(JanetBuffer *buffer, uint8_t byte) {
-    janet_buffer_extra(buffer, 1);
-    buffer->data[buffer->count] = byte;
-    buffer->count++;
+    buffer_blit(buffer, buffer->count, &byte, 0, 1, 1, 1, "buffer overflow", 0);
 }
 
 /* Push a 16 bit unsigned integer to the buffer */
@@ -291,22 +294,25 @@ JANET_CORE_FN(cfun_buffer_word,
     return argv[0];
 }
 
+static void buffer_push_impl(JanetBuffer *buffer, Janet *argv, int32_t argc_offset, int32_t argc, int strict) {
+    for (int32_t i = argc_offset; i < argc; i++) {
+        if (!strict && janet_checktype(argv[i], JANET_NUMBER)) {
+            janet_buffer_push_u8(buffer, (uint8_t)(janet_getinteger(argv, i) & 0xFF));
+        } else {
+            JanetByteView view = janet_getbytes(argv, i);
+            buffer_blit(buffer, buffer->count, view.bytes, 0, view.len, 1, 1, "buffer overflow", 0);
+        }
+    }
+}
+
 JANET_CORE_FN(cfun_buffer_chars,
               "(buffer/push-string buf & xs)",
               "Push bytes type values onto the end of a buffer, `buf`. "
               "Each `xs` should be a bytes type. Returns `buf`. Expands "
               "`buf` as needed. Throws an error if size limit is exceeded.") {
-    int32_t i;
     janet_arity(argc, 1, -1);
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
-    for (i = 1; i < argc; i++) {
-        JanetByteView view = janet_getbytes(argv, i);
-        if (view.bytes == buffer->data) {
-            janet_buffer_ensure(buffer, buffer->count + view.len, 2);
-            view.bytes = buffer->data;
-        }
-        janet_buffer_push_bytes(buffer, view.bytes, view.len);
-    }
+    buffer_push_impl(buffer, argv, 1, argc, 1);
     return argv[0];
 }
 
@@ -399,21 +405,6 @@ JANET_CORE_FN(cfun_buffer_push_float64,
     return buffer_push_ordered(buffer, reverse, &data, sizeof(data));
 }
 
-static void buffer_push_impl(JanetBuffer *buffer, Janet *argv, int32_t argc_offset, int32_t argc) {
-    for (int32_t i = argc_offset; i < argc; i++) {
-        if (janet_checktype(argv[i], JANET_NUMBER)) {
-            janet_buffer_push_u8(buffer, (uint8_t)(janet_getinteger(argv, i) & 0xFF));
-        } else {
-            JanetByteView view = janet_getbytes(argv, i);
-            if (view.bytes == buffer->data) {
-                janet_buffer_ensure(buffer, buffer->count + view.len, 2);
-                view.bytes = buffer->data;
-            }
-            janet_buffer_push_bytes(buffer, view.bytes, view.len);
-        }
-    }
-}
-
 JANET_CORE_FN(cfun_buffer_push_at,
               "(buffer/push-at buf index & xs)",
               "Same as `buffer/push`, but copies the new data into `buf` "
@@ -426,7 +417,7 @@ JANET_CORE_FN(cfun_buffer_push_at,
         janet_panicf("index out of range [0, %d)", old_count);
     }
     buffer->count = index;
-    buffer_push_impl(buffer, argv, 2, argc);
+    buffer_push_impl(buffer, argv, 2, argc, 0);
     if (buffer->count < old_count) {
         buffer->count = old_count;
     }
@@ -444,7 +435,7 @@ JANET_CORE_FN(cfun_buffer_push,
               "exceeded.") {
     janet_arity(argc, 1, -1);
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
-    buffer_push_impl(buffer, argv, 1, argc);
+    buffer_push_impl(buffer, argv, 1, argc, 0);
     return argv[0];
 }
 
@@ -477,7 +468,8 @@ JANET_CORE_FN(cfun_buffer_popn,
 
 JANET_DEFINE_SLICE(buffer, bytes,
                    "Same as `string/slice`, but returns a buffer.",
-                   JanetByteView, janet_getbytes, bytes, JANET_COPY_COLLECTION(JanetBuffer, janet_buffer, janet_wrap_buffer, view.bytes, view.len))
+                   JanetByteView, janet_getbytes, bytes, return janet_wrap_buffer(
+                       buffer_blit(janet_buffer(view.len), 0, view.bytes, 0, view.len, 1, 1, "buffer overflow", 0)))
 
 static void bitloc(int32_t argc, Janet *argv, JanetBuffer **b, int32_t *index, int *bit) {
     janet_fixarity(argc, 2);
@@ -537,49 +529,6 @@ JANET_CORE_FN(cfun_buffer_bittoggle,
     JanetBuffer *buffer;
     bitloc(argc, argv, &buffer, &index, &bit);
     buffer->data[index] ^= (1 << bit);
-    return argv[0];
-}
-
-JANET_CORE_FN(cfun_buffer_blit,
-              "(buffer/blit dest src &opt dest-start src-start src-end)",
-              "Insert the contents of `src` into `dest`. Can optionally take indices that "
-              "indicate which part of `src` to copy into which part of `dest`. Indices can be "
-              "negative in order to index from the end of `src` or `dest`. Returns `dest`.") {
-    janet_arity(argc, 2, 5);
-    JanetBuffer *dest = janet_getbuffer(argv, 0);
-    JanetByteView src = janet_getbytes(argv, 1);
-    int same_buf = src.bytes == dest->data;
-    int32_t offset_dest = 0;
-    int32_t offset_src = 0;
-    if (argc > 2 && !janet_checktype(argv[2], JANET_NIL))
-        offset_dest = janet_gethalfrange(argv, 2, dest->count, "dest-start");
-    if (argc > 3 && !janet_checktype(argv[3], JANET_NIL))
-        offset_src = janet_gethalfrange(argv, 3, src.len, "src-start");
-    int32_t length_src;
-    if (argc > 4) {
-        int32_t src_end = src.len;
-        if (!janet_checktype(argv[4], JANET_NIL))
-            src_end = janet_gethalfrange(argv, 4, src.len, "src-end");
-        length_src = src_end - offset_src;
-        if (length_src < 0) length_src = 0;
-    } else {
-        length_src = src.len - offset_src;
-    }
-    int64_t last = (int64_t) offset_dest + length_src;
-    if (last > INT32_MAX)
-        janet_panic("buffer blit out of range");
-    int32_t last32 = (int32_t) last;
-    janet_buffer_ensure(dest, last32, 2);
-    if (last32 > dest->count) dest->count = last32;
-    if (length_src) {
-        if (same_buf) {
-            /* janet_buffer_ensure may have invalidated src */
-            src.bytes = dest->data;
-            memmove(dest->data + offset_dest, src.bytes + offset_src, length_src);
-        } else {
-            memcpy(dest->data + offset_dest, src.bytes + offset_src, length_src);
-        }
-    }
     return argv[0];
 }
 

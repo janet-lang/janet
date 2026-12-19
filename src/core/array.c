@@ -73,7 +73,7 @@ JanetArray *janet_array_n(const Janet *elements, int32_t n) {
     if (!array->data) {
         JANET_OUT_OF_MEMORY;
     }
-    safe_memcpy(array->data, elements, sizeof(Janet) * n);
+    safe_memcpy(array->data, elements, (size_t)n * sizeof(Janet));
     return array;
 }
 
@@ -108,15 +108,13 @@ void janet_array_setcount(JanetArray *array, int32_t count) {
     array->count = count;
 }
 
+JANET_DEFINE_STORAGE_BLIT(array_blit, JanetArray, Janet, janet_array_ensure,
+                          janet_array_setcount, janet_wrap_nil(),
+                          MAX_ARRAY_CAPACITY)
+
 /* Push a value to the top of the array */
 void janet_array_push(JanetArray *array, Janet x) {
-    if (array->count == MAX_ARRAY_CAPACITY) {
-        janet_panic("array overflow");
-    }
-    int32_t newcount = array->count + 1;
-    janet_array_ensure(array, newcount, 2);
-    array->data[array->count] = x;
-    array->count = newcount;
+    array_blit(array, array->count, &x, 0, 1, 1, 1, "array overflow", 0);
 }
 
 /* Pop a value from the top of the array */
@@ -136,6 +134,8 @@ Janet janet_array_peek(JanetArray *array) {
         return janet_wrap_nil();
     }
 }
+
+JANET_DEFINE_BLIT(array, JanetArray, janet_getarray, JanetView, janet_getindexed, items, array_blit, "array blit out of range", "array or tuple", "nil")
 
 /* C Functions */
 
@@ -217,10 +217,7 @@ JANET_CORE_FN(cfun_array_push,
     if (MAX_ARRAY_CAPACITY - argc + 1 <= array->count) {
         janet_panic("array overflow");
     }
-    int32_t newcount = array->count - 1 + argc;
-    janet_array_ensure(array, newcount, 2);
-    if (argc > 1) memcpy(array->data + array->count, argv + 1, (size_t)(argc - 1) * sizeof(Janet));
-    array->count = newcount;
+    array_blit(array, array->count, argv, 1, argc - 1, 1, 1, "array overflow", 0);
     return argv[0];
 }
 
@@ -244,7 +241,25 @@ JANET_CORE_FN(cfun_array_ensure,
 
 JANET_DEFINE_SLICE(array, ind,
                    "Same as `tuple/slice`, but returns an array.",
-                   JanetView, janet_getindexed, items, JANET_COPY_COLLECTION(JanetArray, janet_array, janet_wrap_array, view.items, view.len))
+                   JanetView, janet_getindexed, items,
+                   return janet_wrap_array(janet_array_n(view.items, view.len)))
+
+static Janet array_concat(int32_t argc, Janet *argv, int strict) {
+    janet_arity(argc, 1, -1);
+    JanetArray *array = janet_getarray(argv, 0);
+    for (int32_t i = 1; i < argc; i++) {
+        int32_t len;
+        const Janet *vals;
+        if (janet_indexed_view(argv[i], &vals, &len)) {
+            array_blit(array, array->count, vals, 0, len, 1, 1, "array overflow", 1);
+        } else if (strict) {
+            janet_panicf("expected indexed type for argument %d, got %v", i, argv[i]);
+        } else {
+            janet_array_push(array, argv[i]);
+        }
+    }
+    return argv[0];
+}
 
 JANET_CORE_FN(cfun_array_concat,
               "(array/concat arr & parts)",
@@ -253,31 +268,7 @@ JANET_CORE_FN(cfun_array_concat,
               "array. If any of `parts` are arrays or tuples, their values "
               "are inserted into `arr`. Otherwise, each value in `parts` "
               "will be appended to `arr` in order. Returns `arr`.") {
-    int32_t i;
-    janet_arity(argc, 1, -1);
-    JanetArray *array = janet_getarray(argv, 0);
-    for (i = 1; i < argc; i++) {
-        switch (janet_type(argv[i])) {
-            default:
-                janet_array_push(array, argv[i]);
-                break;
-            case JANET_ARRAY:
-            case JANET_TUPLE: {
-                int32_t j, len = 0;
-                const Janet *vals = NULL;
-                janet_indexed_view(argv[i], &vals, &len);
-                if (array->data == vals) {
-                    int32_t newcount = array->count + len;
-                    janet_array_ensure(array, newcount, 2);
-                    janet_indexed_view(argv[i], &vals, &len);
-                }
-                for (j = 0; j < len; j++)
-                    janet_array_push(array, vals[j]);
-            }
-            break;
-        }
-    }
-    return janet_wrap_array(array);
+    return array_concat(argc, argv, 0);
 }
 
 JANET_CORE_FN(cfun_array_join,
@@ -285,24 +276,7 @@ JANET_CORE_FN(cfun_array_join,
               "Join `parts`, a variable number of arrays and tuples, into "
               "the first argument `arr` which must be an array. Returns "
               "`arr`.") {
-    int32_t i;
-    janet_arity(argc, 1, -1);
-    JanetArray *array = janet_getarray(argv, 0);
-    for (i = 1; i < argc; i++) {
-        int32_t j, len = 0;
-        const Janet *vals = NULL;
-        if (!janet_indexed_view(argv[i], &vals, &len)) {
-            janet_panicf("expected indexed type for argument %d, got %v", i, argv[i]);
-        }
-        if (array->data == vals) {
-            int32_t newcount = array->count + len;
-            janet_array_ensure(array, newcount, 2);
-            janet_indexed_view(argv[i], &vals, &len);
-        }
-        for (j = 0; j < len; j++)
-            janet_array_push(array, vals[j]);
-    }
-    return janet_wrap_array(array);
+    return array_concat(argc, argv, 1);
 }
 
 JANET_CORE_FN(cfun_array_insert,
@@ -312,7 +286,6 @@ JANET_CORE_FN(cfun_array_insert,
               "negative, will index backwards from the end of `arr`, "
               "inserting after the index such that inserting at -1 appends "
               "to `arr`. Returns `arr`.") {
-    size_t chunksize, restsize;
     janet_arity(argc, 2, -1);
     JanetArray *array = janet_getarray(argv, 0);
     int32_t at = janet_getinteger(argv, 1);
@@ -321,19 +294,11 @@ JANET_CORE_FN(cfun_array_insert,
     }
     if (at < 0 || at > array->count)
         janet_panicf("insertion index %d out of range [0,%d]", at, array->count);
-    chunksize = (argc - 2) * sizeof(Janet);
-    restsize = (array->count - at) * sizeof(Janet);
-    if (MAX_ARRAY_CAPACITY - (argc - 2) < array->count) {
-        janet_panic("array overflow");
+    if (argc > 2) {
+        if (argc - 2 > MAX_ARRAY_CAPACITY - array->count) janet_panic("array overflow");
+        array_blit(array, at + (argc - 2), array->data, at, array->count - at, 1, 1, "array overflow", 0);
+        array_blit(array, at, argv, 2, argc - 2, 1, 1, "array overflow", 0);
     }
-    janet_array_ensure(array, array->count + argc - 2, 2);
-    if (restsize) {
-        memmove(array->data + at + argc - 2,
-                array->data + at,
-                restsize);
-    }
-    safe_memcpy(array->data + at, argv + 2, chunksize);
-    array->count += (argc - 2);
     return argv[0];
 }
 
@@ -360,9 +325,7 @@ JANET_CORE_FN(cfun_array_remove,
     if (n > array->count - at) {
         n = array->count - at;
     }
-    memmove(array->data + at,
-            array->data + at + n,
-            (array->count - at - n) * sizeof(Janet));
+    array_blit(array, at, array->data, at + n, array->count - at - n, 1, 1, "array overflow", 0);
     array->count -= n;
     return argv[0];
 }
@@ -418,6 +381,7 @@ void janet_lib_array(JanetTable *env) {
         JANET_CORE_REG("array/trim", cfun_array_trim),
         JANET_CORE_REG("array/clear", cfun_array_clear),
         JANET_CORE_REG("array/join", cfun_array_join),
+        JANET_CORE_REG("array/blit", cfun_array_blit),
         JANET_REG_END
     };
     janet_core_cfuns_ext(env, NULL, array_cfuns);
