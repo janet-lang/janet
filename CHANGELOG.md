@@ -1,6 +1,9 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 1.43.2
+- Give `seq` an `:into` to specify where to accumulate: `(let [arr @[1 2 3]] (seq [:into arr x :range [4 7]] x))`
+
 ## 1.43.1 - 2026-11-22
 - Fix regression in FFI signature garbage collection from 1.43.0
 - Fix more memory safety issues in bad payloads to `unmarshal`.
