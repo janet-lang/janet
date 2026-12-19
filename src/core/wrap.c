@@ -30,149 +30,87 @@
 
 /* Macro fills */
 
-JanetType(janet_type)(Janet x) {
-    return janet_type(x);
-}
+#define MACRO_FILL0(RET, NAME) RET (janet_##NAME)(void) { return janet_##NAME(); }
+#define MACRO_FILL(RET, NAME, ARG) RET (janet_##NAME)(ARG x) { return janet_##NAME(x); }
+
+MACRO_FILL(JanetType, type, Janet)
 int (janet_checktype)(Janet x, JanetType type) {
     return janet_checktype(x, type);
 }
 int (janet_checktypes)(Janet x, int typeflags) {
     return janet_checktypes(x, typeflags);
 }
-int (janet_truthy)(Janet x) {
-    return janet_truthy(x);
-}
+MACRO_FILL(int, truthy, Janet)
 
-JanetStruct(janet_unwrap_struct)(Janet x) {
-    return janet_unwrap_struct(x);
-}
-JanetTuple(janet_unwrap_tuple)(Janet x) {
-    return janet_unwrap_tuple(x);
-}
-JanetFiber *(janet_unwrap_fiber)(Janet x) {
-    return janet_unwrap_fiber(x);
-}
-JanetArray *(janet_unwrap_array)(Janet x) {
-    return janet_unwrap_array(x);
-}
-JanetTable *(janet_unwrap_table)(Janet x) {
-    return janet_unwrap_table(x);
-}
-JanetBuffer *(janet_unwrap_buffer)(Janet x) {
-    return janet_unwrap_buffer(x);
-}
-JanetString(janet_unwrap_string)(Janet x) {
-    return janet_unwrap_string(x);
-}
-JanetSymbol(janet_unwrap_symbol)(Janet x) {
-    return janet_unwrap_symbol(x);
-}
-JanetKeyword(janet_unwrap_keyword)(Janet x) {
-    return janet_unwrap_keyword(x);
-}
-JanetAbstract(janet_unwrap_abstract)(Janet x) {
-    return janet_unwrap_abstract(x);
-}
-void *(janet_unwrap_pointer)(Janet x) {
-    return janet_unwrap_pointer(x);
-}
-JanetFunction *(janet_unwrap_function)(Janet x) {
-    return janet_unwrap_function(x);
-}
-JanetCFunction(janet_unwrap_cfunction)(Janet x) {
-    return janet_unwrap_cfunction(x);
-}
-int (janet_unwrap_boolean)(Janet x) {
-    return janet_unwrap_boolean(x);
-}
-int32_t (janet_unwrap_integer)(Janet x) {
-    return janet_unwrap_integer(x);
-}
+MACRO_FILL(JanetStruct, unwrap_struct, Janet)
+MACRO_FILL(JanetTuple, unwrap_tuple, Janet)
+MACRO_FILL(JanetFiber *, unwrap_fiber, Janet)
+MACRO_FILL(JanetArray *, unwrap_array, Janet)
+MACRO_FILL(JanetTable *, unwrap_table, Janet)
+MACRO_FILL(JanetBuffer *, unwrap_buffer, Janet)
+MACRO_FILL(JanetString, unwrap_string, Janet)
+MACRO_FILL(JanetSymbol, unwrap_symbol, Janet)
+MACRO_FILL(JanetKeyword, unwrap_keyword, Janet)
+MACRO_FILL(JanetAbstract, unwrap_abstract, Janet)
+MACRO_FILL(void *, unwrap_pointer, Janet)
+MACRO_FILL(JanetFunction *, unwrap_function, Janet)
+MACRO_FILL(JanetCFunction, unwrap_cfunction, Janet)
+MACRO_FILL(int, unwrap_boolean, Janet)
+MACRO_FILL(int32_t, unwrap_integer, Janet)
 
 #if defined(JANET_NANBOX_32) || defined(JANET_NANBOX_64)
-Janet(janet_wrap_nil)(void) {
-    return janet_wrap_nil();
-}
-Janet(janet_wrap_true)(void) {
-    return janet_wrap_true();
-}
-Janet(janet_wrap_false)(void) {
-    return janet_wrap_false();
-}
-Janet(janet_wrap_boolean)(int x) {
-    return janet_wrap_boolean(x);
-}
-Janet(janet_wrap_string)(JanetString x) {
-    return janet_wrap_string(x);
-}
-Janet(janet_wrap_symbol)(JanetSymbol x) {
-    return janet_wrap_symbol(x);
-}
-Janet(janet_wrap_keyword)(JanetKeyword x) {
-    return janet_wrap_keyword(x);
-}
-Janet(janet_wrap_array)(JanetArray *x) {
-    return janet_wrap_array(x);
-}
-Janet(janet_wrap_tuple)(JanetTuple x) {
-    return janet_wrap_tuple(x);
-}
-Janet(janet_wrap_struct)(JanetStruct x) {
-    return janet_wrap_struct(x);
-}
-Janet(janet_wrap_fiber)(JanetFiber *x) {
-    return janet_wrap_fiber(x);
-}
-Janet(janet_wrap_buffer)(JanetBuffer *x) {
-    return janet_wrap_buffer(x);
-}
-Janet(janet_wrap_function)(JanetFunction *x) {
-    return janet_wrap_function(x);
-}
-Janet(janet_wrap_cfunction)(JanetCFunction x) {
-    return janet_wrap_cfunction(x);
-}
-Janet(janet_wrap_table)(JanetTable *x) {
-    return janet_wrap_table(x);
-}
-Janet(janet_wrap_abstract)(JanetAbstract x) {
-    return janet_wrap_abstract(x);
-}
-Janet(janet_wrap_pointer)(void *x) {
-    return janet_wrap_pointer(x);
-}
-Janet(janet_wrap_integer)(int32_t x) {
-    return janet_wrap_integer(x);
-}
+MACRO_FILL0(Janet, wrap_nil)
+MACRO_FILL0(Janet, wrap_true)
+MACRO_FILL0(Janet, wrap_false)
+MACRO_FILL(Janet, wrap_boolean, int)
+MACRO_FILL(Janet, wrap_string, JanetString)
+MACRO_FILL(Janet, wrap_symbol, JanetSymbol)
+MACRO_FILL(Janet, wrap_keyword, JanetKeyword)
+MACRO_FILL(Janet, wrap_array, JanetArray *)
+MACRO_FILL(Janet, wrap_tuple, JanetTuple)
+MACRO_FILL(Janet, wrap_struct, JanetStruct)
+MACRO_FILL(Janet, wrap_fiber, JanetFiber *)
+MACRO_FILL(Janet, wrap_buffer, JanetBuffer *)
+MACRO_FILL(Janet, wrap_function, JanetFunction *)
+MACRO_FILL(Janet, wrap_cfunction, JanetCFunction)
+MACRO_FILL(Janet, wrap_table, JanetTable *)
+MACRO_FILL(Janet, wrap_abstract, JanetAbstract)
+MACRO_FILL(Janet, wrap_pointer, void *)
+MACRO_FILL(Janet, wrap_integer, int32_t)
 #endif
 
 #ifndef JANET_NANBOX_32
-double (janet_unwrap_number)(Janet x) {
-    return janet_unwrap_number(x);
-}
+MACRO_FILL(double, unwrap_number, Janet)
 #endif
 
 #ifdef JANET_NANBOX_64
-Janet(janet_wrap_number)(double x) {
-    return janet_wrap_number(x);
-}
+#define MACRO_FILL2(RET, NAME, ARG, ARG2) RET (janet_##NAME)(ARG x, ARG2 y) { return janet_##NAME(x, y); }
+MACRO_FILL(Janet, wrap_number, double)
+MACRO_FILL(void *, nanbox_to_pointer, Janet)
+MACRO_FILL2(Janet, nanbox_from_pointer, void *, uint64_t)
+MACRO_FILL2(Janet, nanbox_from_cpointer, const void *, uint64_t)
+MACRO_FILL(Janet, nanbox_from_double, double)
+MACRO_FILL(Janet, nanbox_from_bits, uint64_t)
+#undef MACRO_FILL2
 #endif
+
+MACRO_FILL(JanetStructHead *, struct_head, JanetStruct)
+MACRO_FILL(JanetAbstractHead *, abstract_head, const void *)
+MACRO_FILL(JanetStringHead *, string_head, JanetString)
+MACRO_FILL(JanetTupleHead *, tuple_head, JanetTuple)
+
+#undef MACRO_FILL
+#undef MACRO_FILL0
 
 /*****/
 
 void *janet_memalloc_empty(int32_t count) {
-    int32_t i;
     void *mem = array_allocate(sizeof(JanetKV), count);
     janet_vm.next_collection += (size_t) count * sizeof(JanetKV);
     if (NULL == mem) {
         JANET_OUT_OF_MEMORY;
     }
-    JanetKV *mmem = (JanetKV *)mem;
-    for (i = 0; i < count; i++) {
-        JanetKV *kv = mmem + i;
-        kv->key = janet_wrap_nil();
-        kv->value = janet_wrap_nil();
-    }
+    janet_memempty((JanetKV *) mem, count);
     return mem;
 }
 
@@ -189,48 +127,6 @@ void janet_memempty(JanetKV *mem, int32_t count) {
 Janet janet_wrap_number_safe(double d) {
     Janet ret;
     ret.number = isnan(d) ? NAN : d;
-    return ret;
-}
-
-void *(janet_nanbox_to_pointer)(Janet x) {
-    x.i64 &= JANET_NANBOX_PAYLOADBITS;
-    x.u64 <<= JANET_NANBOX_64_POINTER_SHIFT; /* Alignment, usually 0 */
-    return x.pointer;
-}
-
-Janet(janet_nanbox_from_pointer)(void *p, uint64_t tagmask) {
-    Janet ret;
-    ret.pointer = p;
-    /* Should be noop when pointer shift is 0 */
-    /*
-    janet_assert(!(ret.u64 & (uint64_t) ((1 << JANET_NANBOX_64_POINTER_SHIFT) - 1)), "unaligned pointer wrap");
-    */
-    ret.u64 >>= JANET_NANBOX_64_POINTER_SHIFT; /* Alignment, usually 0 */
-    ret.u64 |= tagmask;
-    return ret;
-}
-
-Janet(janet_nanbox_from_cpointer)(const void *p, uint64_t tagmask) {
-    Janet ret;
-    ret.pointer = (void *)p;
-    /* Should be noop when pointer shift is 0 */
-    /*
-    janet_assert(!(ret.u64 & (uint64_t) ((1 << JANET_NANBOX_64_POINTER_SHIFT) - 1)), "unaligned pointer wrap");
-    */
-    ret.u64 >>= JANET_NANBOX_64_POINTER_SHIFT; /* Alignment, usually 0 */
-    ret.u64 |= tagmask;
-    return ret;
-}
-
-Janet(janet_nanbox_from_double)(double d) {
-    Janet ret;
-    ret.number = d;
-    return ret;
-}
-
-Janet(janet_nanbox_from_bits)(uint64_t bits) {
-    Janet ret;
-    ret.u64 = bits;
     return ret;
 }
 
@@ -281,17 +177,11 @@ Janet janet_wrap_nil(void) {
 }
 
 Janet janet_wrap_true(void) {
-    Janet y;
-    y.type = JANET_BOOLEAN;
-    y.as.u64 = 1;
-    return y;
+    return janet_wrap_boolean(1);
 }
 
 Janet janet_wrap_false(void) {
-    Janet y;
-    y.type = JANET_BOOLEAN;
-    y.as.u64 = 0;
-    return y;
+    return janet_wrap_boolean(0);
 }
 
 Janet janet_wrap_boolean(int x) {

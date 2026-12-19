@@ -661,51 +661,33 @@ static void janet_check_pointer_align(void *p) {
 #endif
 }
 
-void janet_cfuns(JanetTable *env, const char *regprefix, const JanetReg *cfuns) {
-    while (cfuns->name) {
-        janet_check_pointer_align(cfuns->cfun);
-        Janet fun = janet_wrap_cfunction(cfuns->cfun);
-        if (env) janet_def(env, cfuns->name, fun, cfuns->documentation);
-        janet_registry_put(cfuns->cfun, cfuns->name, regprefix, NULL, 0);
-        cfuns++;
-    }
+static void janet_cfun_def(JanetTable *env, NameBuf *nb, const char *regprefix, JanetRegExt r) {
+    janet_check_pointer_align(r.cfun);
+    if (env) janet_def_sm(env, nb ? namebuf_name(nb, r.name) : r.name, janet_wrap_cfunction(r.cfun), r.documentation, r.source_file, r.source_line);
+    janet_registry_put(r.cfun, r.name, regprefix, r.source_file, r.source_line);
 }
 
-void janet_cfuns_ext(JanetTable *env, const char *regprefix, const JanetRegExt *cfuns) {
-    while (cfuns->name) {
-        janet_check_pointer_align(cfuns->cfun);
-        Janet fun = janet_wrap_cfunction(cfuns->cfun);
-        if (env) janet_def_sm(env, cfuns->name, fun, cfuns->documentation, cfuns->source_file, cfuns->source_line);
-        janet_registry_put(cfuns->cfun, cfuns->name, regprefix, cfuns->source_file, cfuns->source_line);
-        cfuns++;
-    }
+static JanetRegExt janet_reg_ext(const JanetReg *r) {
+    JanetRegExt e = {r->name, r->cfun, r->documentation, NULL, 0};
+    return e;
 }
 
-void janet_cfuns_prefix(JanetTable *env, const char *regprefix, const JanetReg *cfuns) {
-    NameBuf nb;
-    if (env) namebuf_init(&nb, regprefix);
-    while (cfuns->name) {
-        janet_check_pointer_align(cfuns->cfun);
-        Janet fun = janet_wrap_cfunction(cfuns->cfun);
-        if (env) janet_def(env, namebuf_name(&nb, cfuns->name), fun, cfuns->documentation);
-        janet_registry_put(cfuns->cfun, cfuns->name, regprefix, NULL, 0);
-        cfuns++;
-    }
-    if (env) namebuf_deinit(&nb);
+#define REG_AS_IS(r) (*(r))
+#define DEFINE_CFUNS(fname, type, prefixed, toext) \
+void fname(JanetTable *env, const char *regprefix, const type *cfuns) { \
+    NameBuf nb; \
+    if (env && prefixed) namebuf_init(&nb, regprefix); \
+    for (; cfuns->name; cfuns++) janet_cfun_def(env, prefixed ? &nb : NULL, regprefix, toext(cfuns)); \
+    if (env && prefixed) namebuf_deinit(&nb); \
 }
 
-void janet_cfuns_ext_prefix(JanetTable *env, const char *regprefix, const JanetRegExt *cfuns) {
-    NameBuf nb;
-    if (env) namebuf_init(&nb, regprefix);
-    while (cfuns->name) {
-        janet_check_pointer_align(cfuns->cfun);
-        Janet fun = janet_wrap_cfunction(cfuns->cfun);
-        if (env) janet_def_sm(env, namebuf_name(&nb, cfuns->name), fun, cfuns->documentation, cfuns->source_file, cfuns->source_line);
-        janet_registry_put(cfuns->cfun, cfuns->name, regprefix, cfuns->source_file, cfuns->source_line);
-        cfuns++;
-    }
-    if (env) namebuf_deinit(&nb);
-}
+DEFINE_CFUNS(janet_cfuns, JanetReg, 0, janet_reg_ext)
+DEFINE_CFUNS(janet_cfuns_ext, JanetRegExt, 0, REG_AS_IS)
+DEFINE_CFUNS(janet_cfuns_prefix, JanetReg, 1, janet_reg_ext)
+DEFINE_CFUNS(janet_cfuns_ext_prefix, JanetRegExt, 1, REG_AS_IS)
+
+#undef REG_AS_IS
+#undef DEFINE_CFUNS
 
 /* Register a value in the global registry */
 void janet_register(const char *name, JanetCFunction cfun) {
@@ -746,13 +728,9 @@ void janet_core_def_sm(JanetTable *env, const char *name, Janet x, const void *p
 }
 
 void janet_core_cfuns_ext(JanetTable *env, const char *regprefix, const JanetRegExt *cfuns) {
-    (void) regprefix;
-    while (cfuns->name) {
-        janet_check_pointer_align(cfuns->cfun);
-        Janet fun = janet_wrap_cfunction(cfuns->cfun);
-        janet_table_put(env, janet_csymbolv(cfuns->name), fun);
-        janet_registry_put(cfuns->cfun, cfuns->name, regprefix, cfuns->source_file, cfuns->source_line);
-        cfuns++;
+    for (; cfuns->name; cfuns++) {
+        janet_cfun_def(NULL, NULL, regprefix, *cfuns);
+        janet_table_put(env, janet_csymbolv(cfuns->name), janet_wrap_cfunction(cfuns->cfun));
     }
 }
 #endif
@@ -941,78 +919,6 @@ int janet_dictionary_view(Janet tab, const JanetKV **data, int32_t *len, int32_t
         return 1;
     }
     return 0;
-}
-
-int janet_checkint(Janet x) {
-    if (!janet_checktype(x, JANET_NUMBER))
-        return 0;
-    double dval = janet_unwrap_number(x);
-    return janet_checkintrange(dval);
-}
-
-int janet_checkuint(Janet x) {
-    if (!janet_checktype(x, JANET_NUMBER))
-        return 0;
-    double dval = janet_unwrap_number(x);
-    return janet_checkuintrange(dval);
-}
-
-int janet_checkint64(Janet x) {
-    if (!janet_checktype(x, JANET_NUMBER))
-        return 0;
-    double dval = janet_unwrap_number(x);
-    return janet_checkint64range(dval);
-}
-
-int janet_checkuint64(Janet x) {
-    if (!janet_checktype(x, JANET_NUMBER))
-        return 0;
-    double dval = janet_unwrap_number(x);
-    return janet_checkuint64range(dval);
-}
-
-int janet_checkint16(Janet x) {
-    if (!janet_checktype(x, JANET_NUMBER))
-        return 0;
-    double dval = janet_unwrap_number(x);
-    return janet_checkint16range(dval);
-}
-
-int janet_checkuint16(Janet x) {
-    if (!janet_checktype(x, JANET_NUMBER))
-        return 0;
-    double dval = janet_unwrap_number(x);
-    return janet_checkuint16range(dval);
-}
-
-int janet_checkint8(Janet x) {
-    if (!janet_checktype(x, JANET_NUMBER))
-        return 0;
-    double dval = janet_unwrap_number(x);
-    return janet_checkint8range(dval);
-}
-
-int janet_checkuint8(Janet x) {
-    if (!janet_checktype(x, JANET_NUMBER))
-        return 0;
-    double dval = janet_unwrap_number(x);
-    return janet_checkuint8range(dval);
-}
-
-int janet_checksize(Janet x) {
-    if (!janet_checktype(x, JANET_NUMBER))
-        return 0;
-    double dval = janet_unwrap_number(x);
-    if (dval != (double)((size_t) dval)) return 0;
-#ifdef JANET_PLAN9
-    return dval <= SIZE_MAX;
-#else
-    if (SIZE_MAX > JANET_INTMAX_INT64) {
-        return dval <= JANET_INTMAX_INT64;
-    } else {
-        return dval <= SIZE_MAX;
-    }
-#endif
 }
 
 JanetTable *janet_get_core_table(const char *name) {
