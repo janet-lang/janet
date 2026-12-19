@@ -136,10 +136,7 @@ void janet_buffer_push_cstring(JanetBuffer *buffer, const char *cstring) {
 
 /* Push multiple bytes into the buffer */
 void janet_buffer_push_bytes(JanetBuffer *buffer, const uint8_t *string, int32_t length) {
-    if (0 == length) return;
-    janet_buffer_extra(buffer, length);
-    memcpy(buffer->data + buffer->count, string, length);
-    buffer->count += length;
+    buffer_blit(buffer, buffer->count, string, 0, length, 1, 1, "buffer overflow", 0);
 }
 
 void janet_buffer_push_string(JanetBuffer *buffer, const uint8_t *string) {
@@ -300,7 +297,7 @@ static void buffer_push_impl(JanetBuffer *buffer, Janet *argv, int32_t argc_offs
             janet_buffer_push_u8(buffer, (uint8_t)(janet_getinteger(argv, i) & 0xFF));
         } else {
             JanetByteView view = janet_getbytes(argv, i);
-            buffer_blit(buffer, buffer->count, view.bytes, 0, view.len, 1, 1, "buffer overflow", 0);
+            janet_buffer_push_bytes(buffer, view.bytes, view.len);
         }
     }
 }

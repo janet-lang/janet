@@ -2339,7 +2339,7 @@
       # match predicated binding
       (and (= t :tuple) (>= (length pattern) 2))
       (do
-        (array/push preds ;(slice pattern 1))
+        (array/blit preds pattern (length preds) 1)
         (visit-pattern-2 anda gun preds parent-sym key (pattern 0)))
 
       # match literal
@@ -4017,7 +4017,7 @@
           [src cur]
           (def offset 5)
           (def beg (max 1 (- cur offset)))
-          (def lines (array/concat @[""] (string/split "\n" src)))
+          (def lines (array/insert (string/split "\n" src) 0 ""))
           (def end (min (+ cur offset) (length lines)))
           (def digits (inc (math/floor (math/log10 end))))
           (def fmt-str (string "%" digits "d: %s"))

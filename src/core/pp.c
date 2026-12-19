@@ -197,8 +197,6 @@ void janet_to_string_b(JanetBuffer *buffer, Janet x) {
             break;
         case JANET_BUFFER: {
             JanetBuffer *to = janet_unwrap_buffer(x);
-            /* Prevent resizing buffer while appending */
-            if (buffer == to) janet_buffer_extra(buffer, to->count);
             janet_buffer_push_bytes(buffer, to->data, to->count);
             break;
         }
@@ -1185,11 +1183,6 @@ void janet_buffer_format(
                 case 's': {
                     const char *s = janet_getcbytes(argv, arg);
                     if (form[2] == '\0') {
-                        /* Prevent resizing buffer while appending */
-                        if (s == (const char *) b->data) {
-                            janet_buffer_extra(b, b->count);
-                            s = (const char *) b->data;
-                        }
                         janet_buffer_push_cstring(b, s);
                     } else {
                         nb = snprintf(item, MAX_ITEM, form, s);
