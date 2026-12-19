@@ -484,30 +484,31 @@ JANET_CORE_FN(cfun_string_split,
     return janet_wrap_array(array);
 }
 
+static void byteset_init(uint32_t set[8], JanetByteView view) {
+    memset(set, 0, 8 * sizeof(uint32_t));
+    for (int32_t i = 0; i < view.len; i++) {
+        uint8_t x = view.bytes[i];
+        set[x >> 5] |= (uint32_t) 1 << (x & 31);
+    }
+}
+
+static int byteset_has(const uint32_t set[8], uint8_t x) {
+    return !!(set[x >> 5] & ((uint32_t) 1 << (x & 31)));
+}
+
 JANET_CORE_FN(cfun_string_checkset,
               "(string/check-set set-bytes bytes)",
               "Checks that only bytes from `set-bytes` are contained in "
               "`bytes`. Returns true if all bytes in `bytes` appear in "
               "`set-bytes` or false if at least one byte in `bytes` does "
               "not appear in `set-bytes`. Both arguments are bytes types.") {
-    uint32_t bitset[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     janet_fixarity(argc, 2);
     JanetByteView set = janet_getbytes(argv, 0);
     JanetByteView str = janet_getbytes(argv, 1);
-    /* Populate set */
-    for (int32_t i = 0; i < set.len; i++) {
-        int index = set.bytes[i] >> 5;
-        uint32_t mask = (uint32_t) 1 << (set.bytes[i] & 0x1F);
-        bitset[index] |= mask;
-    }
-    /* Check set */
-    for (int32_t i = 0; i < str.len; i++) {
-        int index = str.bytes[i] >> 5;
-        uint32_t mask = (uint32_t) 1 << (str.bytes[i] & 0x1F);
-        if (!(bitset[index] & mask)) {
-            return janet_wrap_false();
-        }
-    }
+    uint32_t bitset[8];
+    byteset_init(bitset, set);
+    for (int32_t i = 0; i < str.len; i++)
+        if (!byteset_has(bitset, str.bytes[i])) return janet_wrap_false();
     return janet_wrap_true();
 }
 
@@ -611,36 +612,18 @@ JANET_CORE_FN(cfun_string_format,
     return janet_stringv(buffer->data, buffer->count);
 }
 
-static int trim_help_checkset(JanetByteView set, uint8_t x) {
-    for (int32_t j = 0; j < set.len; j++)
-        if (set.bytes[j] == x)
-            return 1;
-    return 0;
-}
-
-static int32_t trim_help_leftedge(JanetByteView str, JanetByteView set) {
-    for (int32_t i = 0; i < str.len; i++)
-        if (!trim_help_checkset(set, str.bytes[i]))
-            return i;
-    return str.len;
-}
-
-static int32_t trim_help_rightedge(JanetByteView str, JanetByteView set) {
-    for (int32_t i = str.len - 1; i >= 0; i--)
-        if (!trim_help_checkset(set, str.bytes[i]))
-            return i + 1;
-    return 0;
-}
-
-static void trim_help_args(int32_t argc, Janet *argv, JanetByteView *str, JanetByteView *set) {
+static Janet trim_help(int32_t argc, Janet *argv, int left, int right) {
     janet_arity(argc, 1, 2);
-    *str = janet_getbytes(argv, 0);
-    if (argc >= 2) {
-        *set = janet_getbytes(argv, 1);
-    } else {
-        set->bytes = (const uint8_t *)(" \t\r\n\v\f");
-        set->len = 6;
-    }
+    JanetByteView str = janet_getbytes(argv, 0);
+    /* Default whitespace: space, tab, CR, LF, VT, FF. */
+    uint32_t set[8] = {0x3E00, 1};
+    if (argc == 2) byteset_init(set, janet_getbytes(argv, 1));
+    int32_t lo = 0, hi = str.len;
+    if (left)
+        while (lo < hi && byteset_has(set, str.bytes[lo])) ++lo;
+    if (right)
+        while (hi > lo && byteset_has(set, str.bytes[hi - 1])) --hi;
+    return janet_stringv(lo ? str.bytes + lo : str.bytes, hi - lo);
 }
 
 JANET_CORE_FN(cfun_string_trim,
@@ -648,13 +631,7 @@ JANET_CORE_FN(cfun_string_trim,
               "Trim leading and trailing whitespace from a byte sequence "
               "`str`. If argument `bytes` is provided, treat only "
               "characters in `bytes` as whitespace.") {
-    JanetByteView str, set;
-    trim_help_args(argc, argv, &str, &set);
-    int32_t left_edge = trim_help_leftedge(str, set);
-    int32_t right_edge = trim_help_rightedge(str, set);
-    if (right_edge < left_edge)
-        return janet_stringv(NULL, 0);
-    return janet_stringv(str.bytes + left_edge, right_edge - left_edge);
+    return trim_help(argc, argv, 1, 1);
 }
 
 JANET_CORE_FN(cfun_string_triml,
@@ -662,10 +639,7 @@ JANET_CORE_FN(cfun_string_triml,
               "Trim leading whitespace from a byte sequence `str`. If "
               "argument `bytes` is provided, treat only characters in "
               "`bytes` as whitespace.") {
-    JanetByteView str, set;
-    trim_help_args(argc, argv, &str, &set);
-    int32_t left_edge = trim_help_leftedge(str, set);
-    return janet_stringv(str.bytes + left_edge, str.len - left_edge);
+    return trim_help(argc, argv, 1, 0);
 }
 
 JANET_CORE_FN(cfun_string_trimr,
@@ -673,10 +647,7 @@ JANET_CORE_FN(cfun_string_trimr,
               "Trim trailing whitespace from a byte sequence `str`. If "
               "argument `bytes` is provided, treat only characters in "
               "`bytes` as whitespace.") {
-    JanetByteView str, set;
-    trim_help_args(argc, argv, &str, &set);
-    int32_t right_edge = trim_help_rightedge(str, set);
-    return janet_stringv(str.bytes, right_edge);
+    return trim_help(argc, argv, 0, 1);
 }
 
 /* Module entry point */
