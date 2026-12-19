@@ -70,8 +70,7 @@ JANET_CORE_FN(cfun_tuple_brackets,
     return janet_wrap_tuple(tup);
 }
 
-JANET_CORE_FN(cfun_tuple_slice,
-              "(tuple/slice ind &opt start end)",
+JANET_DEFINE_SLICE(tuple, ind,
               "Returns a tuple based on a range of an indexed "
               "type `ind`. The range is specified by optional "
               "index arguments `start` and `end` defaulting to 0 "
@@ -84,11 +83,8 @@ JANET_CORE_FN(cfun_tuple_slice,
               "their values can range from the negative of one "
               "more than the length of `ind` through -1. If "
               "`start` or `end` is out of range, an error is "
-              "raised.") {
-    JanetView view = janet_getindexed(argv, 0);
-    JanetRange range = janet_getslice(argc, argv);
-    return janet_wrap_tuple(janet_tuple_n(view.items + range.start, range.end - range.start));
-}
+              "raised.",
+    JanetView, janet_getindexed, items, return janet_wrap_tuple(janet_tuple_n(view.items, view.len)))
 
 JANET_CORE_FN(cfun_tuple_type,
               "(tuple/type tup)",

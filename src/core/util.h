@@ -101,6 +101,29 @@ int janet_is_symbol_char(uint8_t c);
 
 extern const char janet_base64[65];
 
+JanetRange janet_slice_range(int32_t argc, const Janet *argv, int32_t length);
+
+#define JANET_SLICE(argc, argv, view, field, result) do { \
+    JanetRange range_ = janet_slice_range(argc, argv, (view).len); \
+    if (range_.start) (view).field += range_.start; \
+    (view).len = range_.end - range_.start; \
+    result; \
+} while (0)
+
+#define JANET_COPY_COLLECTION(type, alloc, wrap, src, len) do { \
+    int32_t len_ = (len); \
+    type *out_ = alloc(len_); \
+    if (len_) memcpy(out_->data, (src), (size_t)len_ * sizeof(*out_->data)); \
+    out_->count = len_; \
+    return wrap(out_); \
+} while (0)
+
+#define JANET_DEFINE_SLICE(name, arg, doc, viewtype, getview, field, result) \
+    JANET_CORE_FN(cfun_##name##_slice, "(" #name "/slice " #arg " &opt start end)", doc) { \
+        viewtype view = getview(argv, 0); \
+        JANET_SLICE(argc, argv, view, field, result); \
+    }
+
 int32_t janet_array_calchash(const Janet *array, int32_t len);
 
 int32_t janet_kv_calchash(const JanetKV *kvs, int32_t len);

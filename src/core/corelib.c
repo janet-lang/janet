@@ -379,10 +379,7 @@ JANET_CORE_FN(janet_core_tuple,
 JANET_CORE_FN(janet_core_array,
               "(array & xs)",
               "Creates and returns an array that contains values from `xs`.") {
-    JanetArray *array = janet_array(argc);
-    array->count = argc;
-    safe_memcpy(array->data, argv, argc * sizeof(Janet));
-    return janet_wrap_array(array);
+    JANET_COPY_COLLECTION(JanetArray, janet_array, janet_wrap_array, argv, argc);
 }
 
 JANET_CORE_FN(janet_core_slice,
@@ -395,15 +392,12 @@ JANET_CORE_FN(janet_core_slice,
               "`bytes` method, returns a string.\n"
               "\n"
               "If `x` is an indexed type, returns a tuple.") {
-    JanetRange range;
     JanetByteView bview;
     JanetView iview;
     if (janet_bytes_view(argv[0], &bview.bytes, &bview.len)) {
-        range = janet_getslice(argc, argv);
-        return janet_stringv(bview.bytes + range.start, range.end - range.start);
+        JANET_SLICE(argc, argv, bview, bytes, return janet_stringv(bview.bytes, bview.len));
     } else if (janet_indexed_view(argv[0], &iview.items, &iview.len)) {
-        range = janet_getslice(argc, argv);
-        return janet_wrap_tuple(janet_tuple_n(iview.items + range.start, range.end - range.start));
+        JANET_SLICE(argc, argv, iview, items, return janet_wrap_tuple(janet_tuple_n(iview.items, iview.len)));
     } else {
         janet_panic_type(argv[0], 0, JANET_TFLAG_BYTES | JANET_TFLAG_INDEXED);
     }

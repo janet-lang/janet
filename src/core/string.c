@@ -170,9 +170,8 @@ static int32_t kmp_next(struct kmp_state *state) {
 
 /* CFuns */
 
-JANET_CORE_FN(cfun_string_slice,
-              "(string/slice bytes &opt start end)",
-              "Returns a string based on a range of a byte "
+JANET_DEFINE_SLICE(string, bytes,
+             "Returns a string based on a range of a byte "
               "sequence `bytes`. The range is specified by "
               "optional index arguments `start` and `end` "
               "defaulting to 0 and the length of `bytes` "
@@ -184,27 +183,16 @@ JANET_CORE_FN(cfun_string_slice,
               "`end`], and their values can range from the "
               "negative of one more than the length of `bytes` "
               "through -1. If `start` or `end` is out of range, "
-              "an error is raised.") {
-    JanetByteView view = janet_getbytes(argv, 0);
-    JanetRange range = janet_getslice(argc, argv);
-    return janet_stringv(view.bytes + range.start, range.end - range.start);
-}
+              "an error is raised.",
+    JanetByteView, janet_getbytes, bytes, return janet_stringv(view.bytes, view.len))
 
-JANET_CORE_FN(cfun_symbol_slice,
-              "(symbol/slice bytes &opt start end)",
-              "Same as `string/slice`, but returns a symbol.") {
-    JanetByteView view = janet_getbytes(argv, 0);
-    JanetRange range = janet_getslice(argc, argv);
-    return janet_symbolv(view.bytes + range.start, range.end - range.start);
-}
+JANET_DEFINE_SLICE(symbol, bytes,
+    "Same as `string/slice`, but returns a symbol.",
+    JanetByteView, janet_getbytes, bytes, return janet_symbolv(view.bytes, view.len))
 
-JANET_CORE_FN(cfun_keyword_slice,
-              "(keyword/slice bytes &opt start end)",
-              "Same as `string/slice`, but returns a keyword.") {
-    JanetByteView view = janet_getbytes(argv, 0);
-    JanetRange range = janet_getslice(argc, argv);
-    return janet_keywordv(view.bytes + range.start, range.end - range.start);
-}
+JANET_DEFINE_SLICE(keyword, bytes,
+    "Same as `string/slice`, but returns a keyword.",
+    JanetByteView, janet_getbytes, bytes, return janet_keywordv(view.bytes, view.len))
 
 JANET_CORE_FN(cfun_string_repeat,
               "(string/repeat bytes n)",
