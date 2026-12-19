@@ -39,4 +39,15 @@
 # issue #753 - a78cbd91d
 (assert (pos? (length (gensym))) "gensym not empty, regression #753")
 
+# for janet_join_bytes' byte constructors
+(each n [127 128 129] # test stack-to-scratch boundary
+  (let [s (string/slice (string/repeat "ab\0\xff" 33) 0 n)
+        a (string/slice s 0 63)
+        b (string/slice s 63)]
+    (each ctor [symbol keyword]
+      (let [expected (ctor s)
+            actual (ctor a b)]
+        (assert (= s (string actual)) "concatenated bytes")
+        (assert (= expected actual) "concatenated value interned")))))
+
 (end-suite)

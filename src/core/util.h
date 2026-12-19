@@ -137,6 +137,9 @@ JanetByteView janet_text_substitution(
     uint32_t len,
     JanetArray *extra_args);
 
+Janet janet_join_bytes(int32_t count, const Janet *items,
+                       const JanetByteView *sep, JanetType type);
+
 const JanetKV *janet_dict_find_keyword(
     const JanetKV *buckets,
     int32_t cap,
