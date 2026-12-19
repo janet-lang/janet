@@ -171,7 +171,7 @@ static int32_t kmp_next(struct kmp_state *state) {
 /* CFuns */
 
 JANET_DEFINE_SLICE(string, bytes,
-             "Returns a string based on a range of a byte "
+              "Returns a string based on a range of a byte "
               "sequence `bytes`. The range is specified by "
               "optional index arguments `start` and `end` "
               "defaulting to 0 and the length of `bytes` "
