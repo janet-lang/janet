@@ -242,17 +242,9 @@ JANET_CORE_FN(cfun_array_ensure,
     return argv[0];
 }
 
-JANET_CORE_FN(cfun_array_slice,
-              "(array/slice ind &opt start end)",
-              "Same as `tuple/slice`, but returns an array.") {
-    JanetView view = janet_getindexed(argv, 0);
-    JanetRange range = janet_getslice(argc, argv);
-    JanetArray *array = janet_array(range.end - range.start);
-    if (array->data)
-        memcpy(array->data, view.items + range.start, sizeof(Janet) * (range.end - range.start));
-    array->count = range.end - range.start;
-    return janet_wrap_array(array);
-}
+JANET_DEFINE_SLICE(array, ind,
+    "Same as `tuple/slice`, but returns an array.",
+    JanetView, janet_getindexed, items, JANET_COPY_COLLECTION(JanetArray, janet_array, janet_wrap_array, view.items, view.len))
 
 JANET_CORE_FN(cfun_array_concat,
               "(array/concat arr & parts)",
