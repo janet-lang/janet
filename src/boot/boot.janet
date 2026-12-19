@@ -743,7 +743,7 @@
   [head & body]
   (def $accum (gensym))
   (check-empty-body body)
-  ~(do (def ,$accum @[]) (as-macro ,loop ,head (,array/push ,$accum (do ,;body))) ,$accum))
+  ~(do (def ,$accum @[]) (as-macro ,loop ,head (,put ,$accum (,length ,$accum) (do ,;body))) ,$accum))
 
 (defmacro catseq
   ``Similar to `loop`, but concatenates each element from the loop body into an array and returns that.
@@ -1135,7 +1135,7 @@
   [f init x]
   (var res init)
   (def ret @[])
-  (each v x (array/push ret (set res (f res v))))
+  (each v x (put ret (length ret) (set res (f res v))))
   ret)
 
 (defn accumulate2
@@ -1156,7 +1156,7 @@
   (set k (next x k))
   (while (not= nil k)
     (set res (f res (in x k)))
-    (array/push ret res)
+    (put ret (length ret) res)
     (set k (next x k)))
   ret)
 
@@ -1164,9 +1164,9 @@
   `Aggregation logic for various map functions.`
   [maptype res val]
   (case maptype
-    :map ~(array/push ,res ,val)
+    :map ~(put ,res (length ,res) ,val)
     :mapcat ~(array/concat ,res ,val)
-    :keep ~(if (def y ,val) (array/push ,res y))
+    :keep ~(if (def y ,val) (put ,res (length ,res) y))
     :count ~(if ,val (++ ,res))
     :some ~(if (def y ,val) (do (set ,res y) (break)))
     :all ~(if (def y ,val) nil (do (set ,res y) (break)))))
@@ -1258,7 +1258,7 @@
   [pred x]
   (def res @[])
   (each v x
-    (if (pred v) (array/push res v)))
+    (if (pred v) (put res (length res) v)))
   res)
 
 (defn count
@@ -1374,7 +1374,7 @@
       (var key nil)
       (repeat n
         (if (= nil (set key (next ind key))) (break))
-        (array/push res (in ind key)))
+        (put res (length res) (in ind key)))
       res)))
 
 (defn- take-until-slice
@@ -1642,12 +1642,12 @@
   ``Do a post-order traversal of a data structure and call `(f x)`
   on every visitation.``
   [f form]
-  (f (walk (fn [x] (postwalk f x)) form)))
+  ((fn postwalk [x] (f (walk postwalk x))) form))
 
 (defn prewalk
   "Similar to `postwalk`, but do pre-order traversal."
   [f form]
-  (walk (fn [x] (prewalk f x)) (f form)))
+  ((fn prewalk [x] (walk prewalk (f x))) form))
 
 (defmacro as->
   ``Thread forms together, replacing `as` in `forms` with the value
@@ -2015,7 +2015,7 @@
   (each v x
     (def y (f v))
     (if-let [arr (get ret y)]
-      (array/push arr v)
+      (put arr (length arr) v)
       (put ret y @[v])))
   ret)
 
@@ -2036,9 +2036,9 @@
   (each v x
     (def y (f v))
     (cond
-      new? (do (set new? false) (set categ y) (set span @[v]) (array/push ret span))
-      (= categ y) (array/push span v)
-      (do (set categ y) (set span @[v]) (array/push ret span))))
+      new? (do (set new? false) (set categ y) (set span @[v]) (put ret (length ret) span))
+      (= categ y) (put span (length span) v)
+      (do (set categ y) (set span @[v]) (put ret (length ret) span))))
   ret)
 
 (defn interleave
@@ -2059,7 +2059,7 @@
   [xs]
   (def ret @[])
   (def seen @{})
-  (each x xs (if (in seen x) nil (do (put seen x true) (array/push ret x))))
+  (each x xs (if (in seen x) nil (do (put seen x true) (put ret (length ret) x))))
   ret)
 
 (defn flatten-into
