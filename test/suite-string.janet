@@ -166,5 +166,21 @@
                                "aXbXcX"))
         "string/replace-all callback resizing pattern buffer")
 
+# Single byte fast path
+(assert (= (string/find "\x00" "a\x00b") 1) "find NUL")
+(assert (= (string/find "\xFF" "a\xFFb") 1) "find high byte")
+(assert (= (string/find "a" "aba" 1) 2) "find with start")
+(assert (= (string/find "a" "a" 1) nil) "find at end")
+(assert (= (string/find "a" "a" 10) nil) "find beyond end")
+(assert (= (string/find "a" "") nil) "find empty text")
+(assert (deep= (string/find-all "a" "aaaa" 2) @[2 3]) "find-all with start")
+(assert (deep= (string/split "," ",a,," 0 3) @["" "a" ","]) "split limit")
+(assert (= (string/replace-all "\x00" "!" "a\x00\x00b") "a!!b") "replace NUL")
+(assert (= (string/find "x" "a") nil) "find single-byte miss")
+(assert (= (string/find "x" "xabcx" 1) 4) "find distant match")
+(assert (= (string/find "x" "xabc" 1) nil) "find suffix miss")
+(assert (deep= (string/find-all "x" "xaxabxabcxabc") @[0 2 5 9])
+        "find-all varying gaps")
+
 (end-suite)
 

@@ -108,8 +108,8 @@ static void kmp_init(
     if (patlen == 0) {
         janet_panic("expected non-empty pattern");
     }
-    int32_t *lookup = janet_calloc(patlen, sizeof(int32_t));
-    if (!lookup) {
+    int32_t *lookup = patlen == 1 ? NULL : janet_calloc(patlen, sizeof(int32_t));
+    if (!lookup && patlen != 1) {
         JANET_OUT_OF_MEMORY;
     }
     s->lookup = lookup;
@@ -140,6 +140,19 @@ static void kmp_seti(struct kmp_state *state, int32_t i) {
 }
 
 static int32_t kmp_next(struct kmp_state *state) {
+    /* 1 byte patterns can't partially match, skip kmp */
+    if (state->patlen == 1) {
+        if (state->i >= state->textlen) return -1;
+        const uint8_t *p = state->text + state->i;
+        const uint8_t *end = state->text + state->textlen;
+        uint8_t ch = state->pat[0];
+        /* (near) adjacent matches (for "x", xx and xax) avoid memchr */
+        if (*p != ch && ++p != end && *p != ch)
+            p = memchr(p, ch, end - p);
+        if (!p || p == end) return -1;
+        state->i = (int32_t)(p - state->text) + 1;
+        return state->i - 1;
+    }
     int32_t i = state->i;
     int32_t j = state->j;
     int32_t textlen = state->textlen;
