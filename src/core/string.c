@@ -524,47 +524,64 @@ JANET_CORE_FN(cfun_string_checkset,
     return janet_wrap_true();
 }
 
+Janet janet_join_bytes(int32_t count, const Janet *items,
+                       const JanetByteView *sep, JanetType type) {
+    JanetByteView joiner = sep ? *sep : (JanetByteView){NULL, 0};
+    JanetByteView v = {(const uint8_t *)"", 0};
+    int64_t len = 0;
+    int32_t i = 0;
+    for (; i < count; i++) {
+        if (!sep && !janet_checktypes(items[i], JANET_TFLAG_BYTES)) break;
+        if (!janet_bytes_view(items[i], &v.bytes, &v.len))
+            janet_panicf("item %d of parts is not a byte sequence, got %v", i, items[i]);
+        len += v.len + (int64_t)(i ? joiner.len : 0);
+        if (len > INT32_MAX) janet_panic(sep ? "result string too long" : "buffer overflow");
+    }
+    JanetBuffer *b = NULL;
+    uint8_t local[128], *scratch = NULL;
+    if (i < count) {
+        b = janet_buffer(type != JANET_BUFFER && count > 2 ? 32 : 0);
+        for (i = 0; i < count; i++) janet_to_string_b(b, items[i]);
+        v = (JanetByteView){b->data, b->count};
+    } else if (sep || count > 1 || type == JANET_BUFFER) {
+        if (type == JANET_BUFFER) b = janet_buffer((int32_t)len);
+        uint8_t *buf = b ? b->data : type == JANET_STRING ? janet_string_begin((int32_t)len) :
+                       len <= (int64_t)sizeof(local) ? local : (scratch = janet_smalloc((size_t)len));
+        uint8_t *out = buf;
+        for (i = 0; i < count; i++) {
+            if (i && joiner.len) {
+                safe_memcpy(out, joiner.bytes, joiner.len);
+                out += joiner.len;
+            }
+            v = (JanetByteView){NULL, 0};
+            janet_bytes_view(items[i], &v.bytes, &v.len);
+            safe_memcpy(out, v.bytes, v.len);
+            out += v.len;
+        }
+        if (type == JANET_STRING) return janet_wrap_string(janet_string_end(buf));
+        if (b) b->count = (int32_t)len;
+        v = (JanetByteView){buf, (int32_t)len};
+    }
+    Janet result;
+    switch (type) {
+        case JANET_BUFFER: result = janet_wrap_buffer(b); break;
+        case JANET_SYMBOL: result = janet_symbolv(v.bytes, v.len); break;
+        case JANET_KEYWORD: result = janet_keywordv(v.bytes, v.len); break;
+        default: result = janet_stringv(v.bytes, v.len); break;
+    }
+    if (scratch) janet_sfree(scratch);
+    return result;
+}
+
 JANET_CORE_FN(cfun_string_join,
               "(string/join parts &opt sep)",
               "Joins an array of strings into one string, optionally separated by "
               "a separator string `sep`.") {
     janet_arity(argc, 1, 2);
     JanetView parts = janet_getindexed(argv, 0);
-    JanetByteView joiner;
-    if (argc == 2) {
-        joiner = janet_getbytes(argv, 1);
-    } else {
-        joiner.bytes = NULL;
-        joiner.len = 0;
-    }
-    /* Check args */
-    int32_t i;
-    int64_t finallen = 0;
-    for (i = 0; i < parts.len; i++) {
-        const uint8_t *chunk;
-        int32_t chunklen = 0;
-        if (!janet_bytes_view(parts.items[i], &chunk, &chunklen)) {
-            janet_panicf("item %d of parts is not a byte sequence, got %v", i, parts.items[i]);
-        }
-        if (i) finallen += joiner.len;
-        finallen += chunklen;
-        if (finallen > INT32_MAX)
-            janet_panic("result string too long");
-    }
-    uint8_t *buf, *out;
-    out = buf = janet_string_begin((int32_t) finallen);
-    for (i = 0; i < parts.len; i++) {
-        const uint8_t *chunk = NULL;
-        int32_t chunklen = 0;
-        if (i) {
-            safe_memcpy(out, joiner.bytes, joiner.len);
-            out += joiner.len;
-        }
-        janet_bytes_view(parts.items[i], &chunk, &chunklen);
-        safe_memcpy(out, chunk, chunklen);
-        out += chunklen;
-    }
-    return janet_wrap_string(janet_string_end(buf));
+    JanetByteView joiner = {NULL, 0};
+    if (argc == 2) joiner = janet_getbytes(argv, 1);
+    return janet_join_bytes(parts.len, parts.items, &joiner, JANET_STRING);
 }
 
 JANET_CORE_FN(cfun_string_format,
