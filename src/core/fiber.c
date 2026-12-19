@@ -256,6 +256,7 @@ static void janet_env_detach(JanetFuncEnv *env) {
     /* Check for closure environment */
     if (env) {
         janet_env_valid(env);
+        if (env->offset <= 0) return;
         int32_t len = env->length; /* Maximum is 256 */
         size_t s = sizeof(Janet) * (size_t) len;
         Janet *vmem = janet_malloc(s);
