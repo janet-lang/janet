@@ -263,43 +263,24 @@ JANET_CORE_FN(cfun_string_frombytes,
     return janet_wrap_string(janet_string_end(buf));
 }
 
-JANET_CORE_FN(cfun_string_asciilower,
-              "(string/ascii-lower str)",
-              "Returns a new string where all bytes are replaced with the "
-              "lowercase version of themselves in ASCII. Does only a very simple "
-              "case check, meaning no unicode support.") {
-    janet_fixarity(argc, 1);
-    JanetByteView view = janet_getbytes(argv, 0);
-    uint8_t *buf = janet_string_begin(view.len);
-    for (int32_t i = 0; i < view.len; i++) {
-        uint8_t c = view.bytes[i];
-        if (c >= 65 && c <= 90) {
-            buf[i] = c + 32;
-        } else {
-            buf[i] = c;
-        }
+#define JANET_DEFINE_ASCII_CASE(name, lo, hi, delta) \
+    JANET_CORE_FN(cfun_string_ascii##name, "(string/ascii-" #name " str)", \
+                  "Returns a new string where all bytes are replaced with the " \
+                  #name "case version of themselves in ASCII. Does only a very simple " \
+                  "case check, meaning no unicode support.") { \
+        janet_fixarity(argc, 1); \
+        JanetByteView view = janet_getbytes(argv, 0); \
+        uint8_t *buf = janet_string_begin(view.len); \
+        for (int32_t i = 0; i < view.len; i++) { \
+            uint8_t c = view.bytes[i]; \
+            buf[i] = (c >= (lo) && c <= (hi)) ? c + (delta) : c; \
+        } \
+        return janet_wrap_string(janet_string_end(buf)); \
     }
-    return janet_wrap_string(janet_string_end(buf));
-}
 
-JANET_CORE_FN(cfun_string_asciiupper,
-              "(string/ascii-upper str)",
-              "Returns a new string where all bytes are replaced with the "
-              "uppercase version of themselves in ASCII. Does only a very simple "
-              "case check, meaning no unicode support.") {
-    janet_fixarity(argc, 1);
-    JanetByteView view = janet_getbytes(argv, 0);
-    uint8_t *buf = janet_string_begin(view.len);
-    for (int32_t i = 0; i < view.len; i++) {
-        uint8_t c = view.bytes[i];
-        if (c >= 97 && c <= 122) {
-            buf[i] = c - 32;
-        } else {
-            buf[i] = c;
-        }
-    }
-    return janet_wrap_string(janet_string_end(buf));
-}
+JANET_DEFINE_ASCII_CASE(lower, 65, 90, 32)
+JANET_DEFINE_ASCII_CASE(upper, 97, 122, -32)
+#undef JANET_DEFINE_ASCII_CASE
 
 JANET_CORE_FN(cfun_string_reverse,
               "(string/reverse str)",
