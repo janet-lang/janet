@@ -555,19 +555,27 @@
          ,body))))
 
 (defn- loop1
-  [body head i]
+  [body head i &opt into-target]
 
   # Terminate recursion
   (when (<= (length head) i)
-    (break ~(do ,;body)))
+    (break
+      (if into-target
+        ~(,put ,into-target (,length ,into-target) (do ,;body))
+        ~(do ,;body))))
 
   (def {i binding
         (+ i 1) verb} head)
 
+  # into check - recur with new target
+  (when (= :into binding)
+    (assert (= nil into-target) "multiple :into clauses not allowed")
+    (break (loop1 body head (+ i 2) verb)))
+
   # 2 term expression
   (when (keyword? binding)
     (break
-      (let [rest (loop1 body head (+ i 2))]
+      (let [rest (loop1 body head (+ i 2) into-target)]
         (case binding
           :until ~(do (if ,verb (break) nil) ,rest)
           :while ~(do (if ,verb nil (break)) ,rest)
@@ -582,7 +590,7 @@
 
   # 3 term expression
   (def {(+ i 2) object} head)
-  (let [rest (loop1 body head (+ i 3))]
+  (let [rest (loop1 body head (+ i 3) into-target)]
     (case verb
       :range (range-template binding object :range rest + <)
       :range-to (range-template binding object :range rest + <=)
@@ -732,6 +740,9 @@
   * `:unless condition` -- only evaluates the current loop body when
     `condition` is falsey.
 
+  * `:into array` -- Put the result of each loop iteration into an array. With
+    multiple :into clauses, the last one wins.
+
   The `loop` macro always evaluates to `nil`.
   ``
   [head & body]
@@ -739,20 +750,11 @@
 
 (defmacro seq
   ``Similar to `loop`, but accumulates the loop body into an array and returns that.
-  See `loop` for details.
-
-  An initial `:into` specifies which array to accumulate into: 
-  * `(seq [:into my-array k :keys x] k)` ``
+  See `loop` for details.``
   [head & body]
   (def $accum (gensym))
   (check-empty-body body)
-  (let [into? (= :into (get head 0))
-        init (if into? (in head 1) @[])
-        bindings (if into? (tuple/slice head 2) head)]
-    ~(do
-       (def ,$accum ,init)
-       (as-macro ,loop ,bindings (,put ,$accum (,length ,$accum) (do ,;body)))
-       ,$accum)))
+  ~(do (def ,$accum @[]) (as-macro ,loop ,head (,put ,$accum (,length ,$accum) (do ,;body))) ,$accum))
 
 (defmacro catseq
   ``Similar to `loop`, but concatenates each element from the loop body into an array and returns that.
@@ -1923,7 +1925,9 @@
   suitable `next` method.
   ``
   [x]
-  (seq [:into (collection-array x) k :keys x] k))
+  (def accum (collection-array x))
+  (loop [:into accum k :keys x] k)
+  accum)
 
 (defn values
   ``
@@ -1935,7 +1939,9 @@
   [x]
   (if (indexed? x)
     (array/slice x)
-    (seq [:into (collection-array x) v :in x] v)))
+    (let [accum (collection-array x)]
+      (loop [:into accum v :in x] v)
+      accum)))
 
 (defn pairs
   ``
@@ -1946,7 +1952,9 @@
   suitable `get` and `in` methods.
   ``
   [x]
-  (seq [:into (collection-array x) p :pairs x] p))
+  (def accum (collection-array x))
+  (loop [:into accum p :pairs x] p)
+  accum)
 
 (defn frequencies
   ``
