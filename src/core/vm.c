@@ -1584,6 +1584,7 @@ void janet_try_init(JanetTryState *state) {
     state->vm_jmp_buf = janet_vm.signal_buf;
     state->vm_return_reg = janet_vm.return_reg;
     state->coerce_error = janet_vm.coerce_error;
+    state->scratch_count = janet_vm.string_scratch.count;
     janet_vm.return_reg = &(state->payload);
     janet_vm.signal_buf = &(state->buf);
     janet_vm.coerce_error = 0;
@@ -1596,6 +1597,7 @@ void janet_restore(JanetTryState *state) {
     janet_vm.signal_buf = state->vm_jmp_buf;
     janet_vm.return_reg = state->vm_return_reg;
     janet_vm.coerce_error = state->coerce_error;
+    janet_vm.string_scratch.count = state->scratch_count;
 }
 
 static JanetSignal janet_continue_no_check(JanetFiber *fiber, Janet in, Janet *out) {
@@ -1775,6 +1777,7 @@ int janet_init(void) {
     janet_vm.scratch_mem = NULL;
     janet_vm.scratch_len = 0;
     janet_vm.scratch_cap = 0;
+    janet_buffer_init(&janet_vm.string_scratch, 64);
 
     /* Sandbox flags */
     janet_vm.sandbox_flags = 0;

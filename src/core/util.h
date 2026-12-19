@@ -94,6 +94,10 @@ int32_t janet_tablen(int32_t n);
 
 int32_t janet_dict_capacity(int32_t count);
 
+JanetBuffer *janet_scratch_begin(int32_t *start);
+Janet janet_scratch_end(int32_t start, JanetType type);
+void janet_scratch_drop(int32_t start);
+
 void safe_memcpy(void *dest, const void *src, size_t len);
 
 void janet_buffer_push_types(JanetBuffer *buffer, int types);
