@@ -293,8 +293,8 @@ Janet janet_scratch_end(int32_t start, JanetType type) {
     const uint8_t *bytes = b->data + start;
     int32_t len = b->count - start;
     Janet result = type == JANET_SYMBOL ? janet_symbolv(bytes, len)
-                 : type == JANET_KEYWORD ? janet_keywordv(bytes, len)
-                 : janet_stringv(bytes, len);
+                   : type == JANET_KEYWORD ? janet_keywordv(bytes, len)
+                   : janet_stringv(bytes, len);
     janet_scratch_drop(start);
     return result;
 }

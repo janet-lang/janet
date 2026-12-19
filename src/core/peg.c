@@ -205,7 +205,7 @@ tail:
             /* Accumulate buffer */
             if (s->scratch->count > s->scratch_start) {
                 janet_eprintf("accumulate buffer: @%v\n", janet_stringv(s->scratch->data + s->scratch_start,
-                              s->scratch->count - s->scratch_start));
+                        s->scratch->count - s->scratch_start));
             }
             /* Normal captures */
             if (s->captures->count) {
