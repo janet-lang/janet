@@ -309,4 +309,21 @@
 # Issue #1217
 (assert (= (- 0xFFFF_FFFF:u 1) 0xFFFF_FFFE:u) "int/u64 subtract")
 
+# Shifting an int/s64 or int/u64 by at least the width of the type, or by a
+# negative amount, was undefined behavior in C. In-range shifts are unchanged;
+# out of range shift amounts now raise an error.
+(assert (= 1024:s (blshift (int/s64 1) 10)) "s64 left shift in range")
+(assert (= 1:s (brshift (int/s64 1024) 10)) "s64 right shift in range")
+# s64 right shift stays arithmetic (sign extending)
+(assert (= -4:s (brshift (int/s64 -8) 1)) "s64 right shift sign extends")
+(assert (= 0x8000_0000_0000_0000:u (blshift (int/u64 1) 63))
+        "u64 left shift to high bit")
+(assert (= 1:u (brushift 0x8000_0000_0000_0000:u 63))
+        "u64 right shift in range")
+(assert-error "s64 left shift amount too large" (blshift (int/s64 1) 64))
+(assert-error "s64 right shift amount too large" (brshift (int/s64 1) 64))
+(assert-error "s64 shift amount negative" (blshift (int/s64 1) -1))
+(assert-error "u64 left shift amount too large" (blshift (int/u64 1) 64))
+(assert-error "u64 right shift amount too large" (brushift (int/u64 1) 100))
+
 (end-suite)
