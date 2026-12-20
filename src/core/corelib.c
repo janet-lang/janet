@@ -317,14 +317,6 @@ JANET_CORE_FN(janet_core_native,
     return janet_wrap_table(env);
 }
 
-static Janet janet_core_concat(int32_t argc, Janet *argv, JanetType type) {
-    int32_t start;
-    JanetBuffer *b = janet_scratch_begin(&start);
-    for (int32_t i = 0; i < argc; ++i)
-        janet_to_string_b(b, argv[i]);
-    return janet_scratch_end(start, type);
-}
-
 JANET_CORE_FN(janet_core_describe,
               "(describe x)",
               "Returns a string that is a human-readable description of "
