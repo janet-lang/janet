@@ -451,15 +451,19 @@ void *janet_getabstract(const Janet *argv, int32_t n, const JanetAbstractType *a
     return abstractx;
 }
 
-JanetRange janet_getslice(int32_t argc, const Janet *argv) {
+JanetRange janet_slice_range(int32_t argc, const Janet *argv, int32_t length) {
     janet_arity(argc, 1, 3);
     JanetRange range;
-    int32_t length = janet_length(argv[0]);
+    if (length < 0 || janet_checktype(argv[0], JANET_ABSTRACT)) length = janet_length(argv[0]);
     range.start = janet_getstartrange(argv, argc, 1, length);
     range.end = janet_getendrange(argv, argc, 2, length);
     if (range.end < range.start)
         range.end = range.start;
     return range;
+}
+
+JanetRange janet_getslice(int32_t argc, const Janet *argv) {
+    return janet_slice_range(argc, argv, -1);
 }
 
 Janet janet_dyn(const char *name) {

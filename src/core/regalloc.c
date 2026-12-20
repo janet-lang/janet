@@ -102,9 +102,8 @@ static void pushchunk(JanetcRegisterAllocator *ra) {
 /* Reallocate a given register */
 void janetc_regalloc_touch(JanetcRegisterAllocator *ra, int32_t reg) {
     int32_t chunk = reg >> 5;
-    int32_t bit = reg & 0x1F;
     while (chunk >= ra->count) pushchunk(ra);
-    ra->chunks[chunk] |= ithbit(bit);
+    bs_set_bit(ra->chunks, reg);
 }
 
 /* Allocate one register. */
@@ -138,7 +137,7 @@ int32_t janetc_regalloc_findn(JanetcRegisterAllocator *ra, int32_t n) {
     int32_t run = 0;
     int32_t i;
     for (i = 0; i < (ra->count * 32); i++) {
-        if (ra->chunks[i >> 5] & ithbit(i & 0x1F)) {
+        if (bs_read_bit(ra->chunks, i)) {
             run = 0;
         } else {
             run++;
@@ -159,9 +158,7 @@ int32_t janetc_regalloc_n(JanetcRegisterAllocator *ra, int32_t n) {
 /* Free a register. The register must have been previously allocated
  * without being freed. */
 void janetc_regalloc_free(JanetcRegisterAllocator *ra, int32_t reg) {
-    int32_t chunk = reg >> 5;
-    int32_t bit = reg & 0x1F;
-    ra->chunks[chunk] &= ~ithbit(bit);
+    bs_clear_bit(ra->chunks, reg);
 }
 
 void janetc_regalloc_free_n(JanetcRegisterAllocator *ra, int32_t loc, int32_t n) {
@@ -171,9 +168,8 @@ void janetc_regalloc_free_n(JanetcRegisterAllocator *ra, int32_t loc, int32_t n)
 /* Check if a register is set. */
 int janetc_regalloc_check(JanetcRegisterAllocator *ra, int32_t reg) {
     int32_t chunk = reg >> 5;
-    int32_t bit = reg & 0x1F;
     while (chunk >= ra->count) pushchunk(ra);
-    return !!(ra->chunks[chunk] & ithbit(bit));
+    return bs_read_bit(ra->chunks, reg);
 }
 
 /* Get a register that will fit in 8 bits (< 256). Do not call this

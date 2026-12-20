@@ -170,8 +170,7 @@ static int32_t kmp_next(struct kmp_state *state) {
 
 /* CFuns */
 
-JANET_CORE_FN(cfun_string_slice,
-              "(string/slice bytes &opt start end)",
+JANET_DEFINE_SLICE(string, bytes,
               "Returns a string based on a range of a byte "
               "sequence `bytes`. The range is specified by "
               "optional index arguments `start` and `end` "
@@ -184,27 +183,16 @@ JANET_CORE_FN(cfun_string_slice,
               "`end`], and their values can range from the "
               "negative of one more than the length of `bytes` "
               "through -1. If `start` or `end` is out of range, "
-              "an error is raised.") {
-    JanetByteView view = janet_getbytes(argv, 0);
-    JanetRange range = janet_getslice(argc, argv);
-    return janet_stringv(view.bytes + range.start, range.end - range.start);
-}
+              "an error is raised.",
+    JanetByteView, janet_getbytes, bytes, return janet_stringv(view.bytes, view.len))
 
-JANET_CORE_FN(cfun_symbol_slice,
-              "(symbol/slice bytes &opt start end)",
-              "Same as `string/slice`, but returns a symbol.") {
-    JanetByteView view = janet_getbytes(argv, 0);
-    JanetRange range = janet_getslice(argc, argv);
-    return janet_symbolv(view.bytes + range.start, range.end - range.start);
-}
+JANET_DEFINE_SLICE(symbol, bytes,
+    "Same as `string/slice`, but returns a symbol.",
+    JanetByteView, janet_getbytes, bytes, return janet_symbolv(view.bytes, view.len))
 
-JANET_CORE_FN(cfun_keyword_slice,
-              "(keyword/slice bytes &opt start end)",
-              "Same as `string/slice`, but returns a keyword.") {
-    JanetByteView view = janet_getbytes(argv, 0);
-    JanetRange range = janet_getslice(argc, argv);
-    return janet_keywordv(view.bytes + range.start, range.end - range.start);
-}
+JANET_DEFINE_SLICE(keyword, bytes,
+    "Same as `string/slice`, but returns a keyword.",
+    JanetByteView, janet_getbytes, bytes, return janet_keywordv(view.bytes, view.len))
 
 JANET_CORE_FN(cfun_string_repeat,
               "(string/repeat bytes n)",
@@ -490,25 +478,63 @@ JANET_CORE_FN(cfun_string_checkset,
               "`bytes`. Returns true if all bytes in `bytes` appear in "
               "`set-bytes` or false if at least one byte in `bytes` does "
               "not appear in `set-bytes`. Both arguments are bytes types.") {
-    uint32_t bitset[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     janet_fixarity(argc, 2);
     JanetByteView set = janet_getbytes(argv, 0);
     JanetByteView str = janet_getbytes(argv, 1);
-    /* Populate set */
-    for (int32_t i = 0; i < set.len; i++) {
-        int index = set.bytes[i] >> 5;
-        uint32_t mask = (uint32_t) 1 << (set.bytes[i] & 0x1F);
-        bitset[index] |= mask;
-    }
-    /* Check set */
-    for (int32_t i = 0; i < str.len; i++) {
-        int index = str.bytes[i] >> 5;
-        uint32_t mask = (uint32_t) 1 << (str.bytes[i] & 0x1F);
-        if (!(bitset[index] & mask)) {
-            return janet_wrap_false();
-        }
-    }
+    uint32_t bitset[8];
+    byteset_init(bitset, set);
+    for (int32_t i = 0; i < str.len; i++)
+        if (!bs_read_bit(bitset, str.bytes[i])) return janet_wrap_false();
     return janet_wrap_true();
+}
+
+Janet janet_join_bytes(int32_t count, const Janet *items,
+                       const JanetByteView *sep, JanetType type) {
+    JanetByteView joiner = sep ? *sep : (JanetByteView){NULL, 0};
+    JanetByteView v = {(const uint8_t *)"", 0};
+    int64_t len = 0;
+    int32_t i = 0;
+    for (; i < count; i++) {
+        if (!sep && !janet_checktypes(items[i], JANET_TFLAG_BYTES)) break;
+        if (!janet_bytes_view(items[i], &v.bytes, &v.len))
+            janet_panicf("item %d of parts is not a byte sequence, got %v", i, items[i]);
+        len += v.len + (int64_t)(i ? joiner.len : 0);
+        if (len > INT32_MAX) janet_panic(sep ? "result string too long" : "buffer overflow");
+    }
+    JanetBuffer *b = NULL;
+    uint8_t local[128], *scratch = NULL;
+    if (i < count) {
+        b = janet_buffer(type != JANET_BUFFER && count > 2 ? 32 : 0);
+        for (i = 0; i < count; i++) janet_to_string_b(b, items[i]);
+        v = (JanetByteView){b->data, b->count};
+    } else if (sep || count > 1 || type == JANET_BUFFER) {
+        if (type == JANET_BUFFER) b = janet_buffer((int32_t)len);
+        uint8_t *buf = b ? b->data : type == JANET_STRING ? janet_string_begin((int32_t)len) :
+                       len <= (int64_t)sizeof(local) ? local : (scratch = janet_smalloc((size_t)len));
+        uint8_t *out = buf;
+        for (i = 0; i < count; i++) {
+            if (i && joiner.len) {
+                safe_memcpy(out, joiner.bytes, joiner.len);
+                out += joiner.len;
+            }
+            v = (JanetByteView){NULL, 0};
+            janet_bytes_view(items[i], &v.bytes, &v.len);
+            safe_memcpy(out, v.bytes, v.len);
+            out += v.len;
+        }
+        if (type == JANET_STRING) return janet_wrap_string(janet_string_end(buf));
+        if (b) b->count = (int32_t)len;
+        v = (JanetByteView){buf, (int32_t)len};
+    }
+    Janet result;
+    switch (type) {
+        case JANET_BUFFER: result = janet_wrap_buffer(b); break;
+        case JANET_SYMBOL: result = janet_symbolv(v.bytes, v.len); break;
+        case JANET_KEYWORD: result = janet_keywordv(v.bytes, v.len); break;
+        default: result = janet_stringv(v.bytes, v.len); break;
+    }
+    if (scratch) janet_sfree(scratch);
+    return result;
 }
 
 JANET_CORE_FN(cfun_string_join,
@@ -517,41 +543,9 @@ JANET_CORE_FN(cfun_string_join,
               "a separator string `sep`.") {
     janet_arity(argc, 1, 2);
     JanetView parts = janet_getindexed(argv, 0);
-    JanetByteView joiner;
-    if (argc == 2) {
-        joiner = janet_getbytes(argv, 1);
-    } else {
-        joiner.bytes = NULL;
-        joiner.len = 0;
-    }
-    /* Check args */
-    int32_t i;
-    int64_t finallen = 0;
-    for (i = 0; i < parts.len; i++) {
-        const uint8_t *chunk;
-        int32_t chunklen = 0;
-        if (!janet_bytes_view(parts.items[i], &chunk, &chunklen)) {
-            janet_panicf("item %d of parts is not a byte sequence, got %v", i, parts.items[i]);
-        }
-        if (i) finallen += joiner.len;
-        finallen += chunklen;
-        if (finallen > INT32_MAX)
-            janet_panic("result string too long");
-    }
-    uint8_t *buf, *out;
-    out = buf = janet_string_begin((int32_t) finallen);
-    for (i = 0; i < parts.len; i++) {
-        const uint8_t *chunk = NULL;
-        int32_t chunklen = 0;
-        if (i) {
-            safe_memcpy(out, joiner.bytes, joiner.len);
-            out += joiner.len;
-        }
-        janet_bytes_view(parts.items[i], &chunk, &chunklen);
-        safe_memcpy(out, chunk, chunklen);
-        out += chunklen;
-    }
-    return janet_wrap_string(janet_string_end(buf));
+    JanetByteView joiner = {NULL, 0};
+    if (argc == 2) joiner = janet_getbytes(argv, 1);
+    return janet_join_bytes(parts.len, parts.items, &joiner, JANET_STRING);
 }
 
 JANET_CORE_FN(cfun_string_format,
@@ -594,36 +588,18 @@ JANET_CORE_FN(cfun_string_format,
     return janet_scratch_end(start, JANET_STRING);
 }
 
-static int trim_help_checkset(JanetByteView set, uint8_t x) {
-    for (int32_t j = 0; j < set.len; j++)
-        if (set.bytes[j] == x)
-            return 1;
-    return 0;
-}
-
-static int32_t trim_help_leftedge(JanetByteView str, JanetByteView set) {
-    for (int32_t i = 0; i < str.len; i++)
-        if (!trim_help_checkset(set, str.bytes[i]))
-            return i;
-    return str.len;
-}
-
-static int32_t trim_help_rightedge(JanetByteView str, JanetByteView set) {
-    for (int32_t i = str.len - 1; i >= 0; i--)
-        if (!trim_help_checkset(set, str.bytes[i]))
-            return i + 1;
-    return 0;
-}
-
-static void trim_help_args(int32_t argc, Janet *argv, JanetByteView *str, JanetByteView *set) {
+static Janet trim_help(int32_t argc, Janet *argv, int left, int right) {
     janet_arity(argc, 1, 2);
-    *str = janet_getbytes(argv, 0);
-    if (argc >= 2) {
-        *set = janet_getbytes(argv, 1);
-    } else {
-        set->bytes = (const uint8_t *)(" \t\r\n\v\f");
-        set->len = 6;
-    }
+    JanetByteView str = janet_getbytes(argv, 0);
+    /* Default whitespace: space, tab, CR, LF, VT, FF. */
+    uint32_t set[8] = {0x3E00, 1};
+    if (argc == 2) byteset_init(set, janet_getbytes(argv, 1));
+    int32_t lo = 0, hi = str.len;
+    if (left)
+        while (lo < hi && bs_read_bit(set, str.bytes[lo])) ++lo;
+    if (right)
+        while (hi > lo && bs_read_bit(set, str.bytes[hi - 1])) --hi;
+    return janet_stringv(lo ? str.bytes + lo : str.bytes, hi - lo);
 }
 
 JANET_CORE_FN(cfun_string_trim,
@@ -631,13 +607,7 @@ JANET_CORE_FN(cfun_string_trim,
               "Trim leading and trailing whitespace from a byte sequence "
               "`str`. If argument `bytes` is provided, treat only "
               "characters in `bytes` as whitespace.") {
-    JanetByteView str, set;
-    trim_help_args(argc, argv, &str, &set);
-    int32_t left_edge = trim_help_leftedge(str, set);
-    int32_t right_edge = trim_help_rightedge(str, set);
-    if (right_edge < left_edge)
-        return janet_stringv(NULL, 0);
-    return janet_stringv(str.bytes + left_edge, right_edge - left_edge);
+    return trim_help(argc, argv, 1, 1);
 }
 
 JANET_CORE_FN(cfun_string_triml,
@@ -645,10 +615,7 @@ JANET_CORE_FN(cfun_string_triml,
               "Trim leading whitespace from a byte sequence `str`. If "
               "argument `bytes` is provided, treat only characters in "
               "`bytes` as whitespace.") {
-    JanetByteView str, set;
-    trim_help_args(argc, argv, &str, &set);
-    int32_t left_edge = trim_help_leftedge(str, set);
-    return janet_stringv(str.bytes + left_edge, str.len - left_edge);
+    return trim_help(argc, argv, 1, 0);
 }
 
 JANET_CORE_FN(cfun_string_trimr,
@@ -656,10 +623,7 @@ JANET_CORE_FN(cfun_string_trimr,
               "Trim trailing whitespace from a byte sequence `str`. If "
               "argument `bytes` is provided, treat only characters in "
               "`bytes` as whitespace.") {
-    JanetByteView str, set;
-    trim_help_args(argc, argv, &str, &set);
-    int32_t right_edge = trim_help_rightedge(str, set);
-    return janet_stringv(str.bytes, right_edge);
+    return trim_help(argc, argv, 0, 1);
 }
 
 /* Module entry point */
