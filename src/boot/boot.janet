@@ -555,19 +555,27 @@
          ,body))))
 
 (defn- loop1
-  [body head i]
+  [body head i &opt into-target]
 
   # Terminate recursion
   (when (<= (length head) i)
-    (break ~(do ,;body)))
+    (break
+      (if into-target
+        ~(,put ,into-target (,length ,into-target) (do ,;body))
+        ~(do ,;body))))
 
   (def {i binding
         (+ i 1) verb} head)
 
+  # into check - recur with new target
+  (when (= :into binding)
+    (assert (= nil into-target) "multiple :into clauses not allowed")
+    (break (loop1 body head (+ i 2) verb)))
+
   # 2 term expression
   (when (keyword? binding)
     (break
-      (let [rest (loop1 body head (+ i 2))]
+      (let [rest (loop1 body head (+ i 2) into-target)]
         (case binding
           :until ~(do (if ,verb (break) nil) ,rest)
           :while ~(do (if ,verb nil (break)) ,rest)
@@ -582,7 +590,7 @@
 
   # 3 term expression
   (def {(+ i 2) object} head)
-  (let [rest (loop1 body head (+ i 3))]
+  (let [rest (loop1 body head (+ i 3) into-target)]
     (case verb
       :range (range-template binding object :range rest + <)
       :range-to (range-template binding object :range rest + <=)
@@ -731,6 +739,9 @@
 
   * `:unless condition` -- only evaluates the current loop body when
     `condition` is falsey.
+
+  * `:into array` -- Put the result of each loop iteration into an array. With
+    multiple :into clauses, the last one wins.
 
   The `loop` macro always evaluates to `nil`.
   ``
@@ -1816,6 +1827,24 @@
   (loop [k :in ks :while (not (nil? d))] (set d (get d k)))
   (if (= nil d) dflt d))
 
+(defmacro- in-path
+  [x ks & body]
+  ~(do
+     (var d ,x)
+     (def len-1 (- (length ,ks) 1))
+     (if (< len-1 0) (error "expected at least 1 key in ks"))
+     (forv i 0 len-1
+       (def k (get ,ks i))
+       (def v (get d k))
+       (if (= nil v)
+         (let [newv (table)]
+           (put d k newv)
+           (set d newv))
+         (set d v)))
+     (def last-key (get ,ks len-1))
+     ,;body
+     ,x))
+
 (defn update-in
   ``
   Update a value in `x`. Looks into a nested spot in `x` identified by
@@ -1831,21 +1860,7 @@
   `length` methods.
   ``
   [x ks f & args]
-  (var d x)
-  (def len-1 (- (length ks) 1))
-  (if (< len-1 0) (error "expected at least 1 key in ks"))
-  (forv i 0 len-1
-    (def k (get ks i))
-    (def v (get d k))
-    (if (= nil v)
-      (let [newv (table)]
-        (put d k newv)
-        (set d newv))
-      (set d v)))
-  (def last-key (get ks len-1))
-  (def last-val (get d last-key))
-  (put d last-key (f last-val ;args))
-  x)
+  (in-path x ks (put d last-key (f (get d last-key) ;args))))
 
 (defn put-in
   ``
@@ -1860,21 +1875,7 @@
   `length` methods.
   ``
   [x ks val]
-  (var d x)
-  (def len-1 (- (length ks) 1))
-  (if (< len-1 0) (error "expected at least 1 key in ks"))
-  (forv i 0 len-1
-    (def k (get ks i))
-    (def v (get d k))
-    (if (= nil v)
-      (let [newv (table)]
-        (put d k newv)
-        (set d newv))
-      (set d v)))
-  (def last-key (get ks len-1))
-  (def last-val (get d last-key))
-  (put d last-key val)
-  x)
+  (in-path x ks (put d last-key val)))
 
 (defn update
   ``
@@ -1914,6 +1915,8 @@
     (put container key (in d key)))
   container)
 
+(defn- collection-array [x] (array/new (if (lengthable? x) (length x) 0)))
+
 (defn keys
   ``
   Get the keys of `x` as an array.
@@ -1922,15 +1925,9 @@
   suitable `next` method.
   ``
   [x]
-  (if (lengthable? x)
-    (do
-      (def arr (array/new-filled (length x)))
-      (var i 0)
-      (eachk k x
-        (put arr i k)
-        (++ i))
-      arr)
-    (seq [k :keys x] k)))
+  (def accum (collection-array x))
+  (loop [:into accum k :keys x] k)
+  accum)
 
 (defn values
   ``
@@ -1940,15 +1937,11 @@
   with suitable `get` and `next` methods.
   ``
   [x]
-  (if (lengthable? x)
-    (do
-      (def arr (array/new-filled (length x)))
-      (var i 0)
-      (each v x
-        (put arr i v)
-        (++ i))
-      arr)
-    (seq [v :in x] v)))
+  (if (indexed? x)
+    (array/slice x)
+    (let [accum (collection-array x)]
+      (loop [:into accum v :in x] v)
+      accum)))
 
 (defn pairs
   ``
@@ -1959,15 +1952,9 @@
   suitable `get` and `in` methods.
   ``
   [x]
-  (if (lengthable? x)
-    (do
-      (def arr (array/new-filled (length x)))
-      (var i 0)
-      (eachp p x
-        (put arr i p)
-        (++ i))
-      arr)
-    (seq [p :pairs x] p)))
+  (def accum (collection-array x))
+  (loop [:into accum p :pairs x] p)
+  accum)
 
 (defn frequencies
   ``

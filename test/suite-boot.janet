@@ -1098,4 +1098,15 @@
 (assert (deep= (interpose :goose (coro (yield :duck) (yield :duck)))
                @[:duck :goose :duck]))
 
+# Regression tests for seq
+(assert (deep= @[] (seq [v :in [1 2 3]] (break))) "seq early break :in")
+(assert (deep= @[] (seq [v :keys [1 2 3]] (break))) "seq early break :keys")
+(assert (deep= @[] (seq [v :pairs [1 2 3]] (break))) "seq early break :pairs")
+(assert (deep= @[1] (seq [v :in [1 2 3]] (if (= v 2) (break)) v)) "seq partial :in")
+(assert (deep= @[0] (seq [v :keys [1 2 3]] (if (= v 1) (break)) v)) "seq partial :keys")
+(assert (deep= @[[0 1]] (seq [[k v] :pairs [1 2 3]] (if (= k 1) (break)) [k v])) "seq partial :pairs")
+(let [xs @[10 20 30]]
+  (assert (deep= @[10 20]
+                 (seq [v :in xs] (array/pop xs) v)) "seq shortened collection"))
+
 (end-suite)

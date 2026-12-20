@@ -400,16 +400,12 @@ int32_t janet_gethalfrange(const Janet *argv, int32_t n, int32_t length, const c
 }
 
 int32_t janet_getstartrange(const Janet *argv, int32_t argc, int32_t n, int32_t length) {
-    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) {
-        return 0;
-    }
+    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) return 0;
     return janet_gethalfrange(argv, n, length, "start");
 }
 
 int32_t janet_getendrange(const Janet *argv, int32_t argc, int32_t n, int32_t length) {
-    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) {
-        return length;
-    }
+    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) return length;
     return janet_gethalfrange(argv, n, length, "end");
 }
 
@@ -450,14 +446,8 @@ JanetDictView janet_getdictionary(const Janet *argv, int32_t n) {
 }
 
 void *janet_getabstract(const Janet *argv, int32_t n, const JanetAbstractType *at) {
-    Janet x = argv[n];
-    if (!janet_checktype(x, JANET_ABSTRACT)) {
-        janet_panic_abstract(x, n, at);
-    }
-    void *abstractx = janet_unwrap_abstract(x);
-    if (janet_abstract_type(abstractx) != at) {
-        janet_panic_abstract(x, n, at);
-    }
+    void *abstractx = janet_checkabstract(argv[n], at);
+    if (!abstractx) janet_panic_abstract(argv[n], n, at);
     return abstractx;
 }
 
@@ -477,27 +467,14 @@ JanetRange janet_getslice(int32_t argc, const Janet *argv) {
 }
 
 Janet janet_dyn(const char *name) {
-    if (!janet_vm.fiber) {
-        if (!janet_vm.top_dyns) return janet_wrap_nil();
-        return janet_table_get(janet_vm.top_dyns, janet_ckeywordv(name));
-    }
-    if (janet_vm.fiber->env) {
-        return janet_table_get_keyword(janet_vm.fiber->env, name);
-    } else {
-        return janet_wrap_nil();
-    }
+    JanetTable *env = janet_vm.fiber ? janet_vm.fiber->env : janet_vm.top_dyns;
+    return env ? janet_table_get_keyword(env, name) : janet_wrap_nil();
 }
 
 void janet_setdyn(const char *name, Janet value) {
-    if (!janet_vm.fiber) {
-        if (!janet_vm.top_dyns) janet_vm.top_dyns = janet_table(10);
-        janet_table_put(janet_vm.top_dyns, janet_ckeywordv(name), value);
-    } else {
-        if (!janet_vm.fiber->env) {
-            janet_vm.fiber->env = janet_table(1);
-        }
-        janet_table_put(janet_vm.fiber->env, janet_ckeywordv(name), value);
-    }
+    JanetTable **env = janet_vm.fiber ? &janet_vm.fiber->env : &janet_vm.top_dyns;
+    if (!*env) *env = janet_table(janet_vm.fiber ? 1 : 10);
+    janet_table_put(*env, janet_ckeywordv(name), value);
 }
 
 /* Create a function that when called, returns X. Trivial in Janet, a pain in C. */
@@ -550,8 +527,7 @@ uint64_t janet_getflags(const Janet *argv, int32_t n, const char *flags) {
 }
 
 void *janet_optabstract(const Janet *argv, int32_t argc, int32_t n, const JanetAbstractType *at, void *dflt) {
-    if (argc <= n) return dflt;
-    if (janet_checktype(argv[n], JANET_NIL)) return dflt;
+    if (n >= argc || janet_checktype(argv[n], JANET_NIL)) return dflt;
     return janet_getabstract(argv, n, at);
 }
 

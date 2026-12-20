@@ -155,6 +155,9 @@ struct JanetVM {
     size_t scratch_cap;
     size_t scratch_len;
 
+    /* Reusable bytes for building strings, symbols and keywords, not GC object */
+    JanetBuffer string_scratch;
+
     /* Sandbox flags */
     uint32_t sandbox_flags;
 

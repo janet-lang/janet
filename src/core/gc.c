@@ -727,6 +727,7 @@ void janet_clear_memory(void) {
     janet_vm.blocks = NULL;
     janet_free_all_scratch();
     janet_free(janet_vm.scratch_mem);
+    janet_buffer_deinit(&janet_vm.string_scratch);
 }
 
 /* Primitives for suspending GC. */

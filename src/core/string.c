@@ -582,10 +582,10 @@ JANET_CORE_FN(cfun_string_format,
               "* `q`, `Q` - pretty format on one line, truncating if needed\n"
               "* `n`, `N` - pretty format on one line without truncation") {
     janet_arity(argc, 1, -1);
-    JanetBuffer *buffer = janet_buffer(0);
+    int32_t start;
     const char *strfrmt = (const char *) janet_getstring(argv, 0);
-    janet_buffer_format(buffer, strfrmt, 0, argc, argv);
-    return janet_stringv(buffer->data, buffer->count);
+    janet_buffer_format(janet_scratch_begin(&start), strfrmt, 0, argc, argv);
+    return janet_scratch_end(start, JANET_STRING);
 }
 
 static Janet trim_help(int32_t argc, Janet *argv, int left, int right) {

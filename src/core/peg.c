@@ -47,6 +47,7 @@ typedef struct {
     const Janet *constants;
     JanetArray *captures;
     JanetBuffer *scratch;
+    int32_t scratch_start;
     JanetBuffer *tags;
     JanetArray *tagged_captures;
     const Janet *extrav;
@@ -202,8 +203,9 @@ tail:
             janet_eprintf("?? at [%s] (index %d)\n", buffer, (int32_t)(text - s->text_start));
             int has_color = janet_truthy(janet_dyn("err-color"));
             /* Accumulate buffer */
-            if (s->scratch->count) {
-                janet_eprintf("accumulate buffer: %v\n", janet_wrap_buffer(s->scratch));
+            if (s->scratch->count > s->scratch_start) {
+                janet_eprintf("accumulate buffer: @%v\n", janet_stringv(s->scratch->data + s->scratch_start,
+                        s->scratch->count - s->scratch_start));
             }
             /* Normal captures */
             if (s->captures->count) {
@@ -1954,6 +1956,10 @@ typedef struct {
     int32_t old_flags;
 } PegCall;
 
+/* Only write tags when grammar use them, other grammars use these dummies */
+static JANET_THREAD_LOCAL JanetBuffer peg_no_tags = {.count = 0, .capacity = 0, .data = NULL};
+static JANET_THREAD_LOCAL JanetArray peg_no_tagged_captures = {.count = 0, .capacity = 0, .data = NULL};
+
 /* Initialize state for peg cfunctions */
 static PegCall peg_cfun_init(int32_t argc, Janet *argv, int get_replace) {
     PegCall ret;
@@ -1993,9 +1999,9 @@ static PegCall peg_cfun_init(int32_t argc, Janet *argv, int get_replace) {
     ret.s.outer_text_end = ret.s.text_end;
     ret.s.depth = JANET_RECURSION_GUARD;
     ret.s.captures = janet_array(0);
-    ret.s.tagged_captures = janet_array(0);
-    ret.s.scratch = janet_buffer(10);
-    ret.s.tags = janet_buffer(10);
+    ret.s.tagged_captures = ret.peg->has_backref ? janet_array(0) : &peg_no_tagged_captures;
+    ret.s.scratch = janet_scratch_begin(&ret.s.scratch_start);
+    ret.s.tags = ret.peg->has_backref ? janet_buffer(10) : &peg_no_tags;
     ret.s.constants = ret.peg->constants;
     ret.s.bytecode = ret.peg->bytecode;
     ret.s.linemap = NULL;
@@ -2008,7 +2014,7 @@ static void peg_call_reset(PegCall *c) {
     c->s.depth = JANET_RECURSION_GUARD;
     c->s.captures->count = 0;
     c->s.tagged_captures->count = 0;
-    c->s.scratch->count = 0;
+    c->s.scratch->count = c->s.scratch_start;
     c->s.tags->count = 0;
 }
 
@@ -2022,6 +2028,7 @@ static void peg_call_reset(PegCall *c) {
     }
 
 #define PEG_TRY_TEARDOWN \
+    janet_scratch_drop(c.s.scratch_start); \
     if (c.input_buffer) { \
         janet_restore(&tstate); \
         c.input_buffer->gc.flags = c.old_flags; \

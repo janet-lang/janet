@@ -280,6 +280,35 @@ int32_t janet_array_calchash(const Janet *array, int32_t len) {
     return janet_hash_u64(hash);
 }
 
+/* Start appending to VM scratch buffer (like a stack) */
+JanetBuffer *janet_scratch_begin(int32_t *start) {
+    JanetBuffer *b = &janet_vm.string_scratch;
+    *start = b->count;
+    return b;
+}
+
+/* Make string, symbol/keyword for appended bytes then clear them */
+Janet janet_scratch_end(int32_t start, JanetType type) {
+    JanetBuffer *b = &janet_vm.string_scratch;
+    const uint8_t *bytes = b->data + start;
+    int32_t len = b->count - start;
+    Janet result = type == JANET_SYMBOL ? janet_symbolv(bytes, len)
+                   : type == JANET_KEYWORD ? janet_keywordv(bytes, len)
+                   : janet_stringv(bytes, len);
+    janet_scratch_drop(start);
+    return result;
+}
+
+/* Move start position back, so the next caller can use the buffer from there */
+void janet_scratch_drop(int32_t start) {
+    JanetBuffer *b = &janet_vm.string_scratch;
+    b->count = start;
+    if (start == 0 && b->capacity > 0x10000) {
+        janet_buffer_deinit(b);
+        janet_buffer_init(b, 64);
+    }
+}
+
 /* Calculate next power of 2, saturated at DICT_MAX. If n < 0, will return 0. */
 int32_t janet_tablen(int32_t n) {
     if (n < 0) return 0;
@@ -305,41 +334,31 @@ void safe_memcpy(void *dest, const void *src, size_t len) {
     if (!len) return;
     memcpy(dest, src, len);
 }
+#define DICT_PROBE_RANGE(buckets, start, end, first_bucket, kv, MATCH) \
+    for (int32_t i = (start); i < (end); i++) { \
+        const JanetKV *kv = (buckets) + i; \
+        if (janet_checktype(kv->key, JANET_NIL)) { \
+            if (janet_checktype(kv->value, JANET_NIL)) return kv; \
+            if (NULL == (first_bucket)) (first_bucket) = kv; \
+        } else if (MATCH) { \
+            return kv; \
+        } \
+    }
+
+#define DICT_PROBE(buckets, cap, index, kv, MATCH) do { \
+    const JanetKV *first_bucket = NULL; \
+    DICT_PROBE_RANGE(buckets, index, cap, first_bucket, kv, MATCH); \
+    DICT_PROBE_RANGE(buckets, 0, index, first_bucket, kv, MATCH); \
+    return first_bucket; \
+} while (0)
 
 /* Helper to find a value in a Janet struct or table like janet_dict_find, for keys
  * equaling stored key that is not bitwise identical to it. */
 const JanetKV *janet_dict_find_deep(const JanetKV *buckets, int32_t cap, Janet key) {
     janet_assert(cap != 0, "bad capacity");
     int32_t index = janet_maphash(cap, janet_hash(key));
-    int32_t i;
-    const JanetKV *first_bucket = NULL;
-    /* Higher half */
-    for (i = index; i < cap; i++) {
-        const JanetKV *kv = buckets + i;
-        if (janet_checktype(kv->key, JANET_NIL)) {
-            if (janet_checktype(kv->value, JANET_NIL)) {
-                return kv;
-            } else if (NULL == first_bucket) {
-                first_bucket = kv;
-            }
-        } else if (janet_bitwise_same(kv->key, key) || janet_equals(kv->key, key)) {
-            return buckets + i;
-        }
-    }
-    /* Lower half */
-    for (i = 0; i < index; i++) {
-        const JanetKV *kv = buckets + i;
-        if (janet_checktype(kv->key, JANET_NIL)) {
-            if (janet_checktype(kv->value, JANET_NIL)) {
-                return kv;
-            } else if (NULL == first_bucket) {
-                first_bucket = kv;
-            }
-        } else if (janet_bitwise_same(kv->key, key) || janet_equals(kv->key, key)) {
-            return buckets + i;
-        }
-    }
-    return first_bucket;
+    DICT_PROBE(buckets, cap, index, kv,
+               janet_bitwise_same(kv->key, key) || janet_equals(kv->key, key));
 }
 
 /* Search the dict when we know that the key equality check is simple */
@@ -353,35 +372,8 @@ const JanetKV *janet_dict_find_shallow(const JanetKV *buckets, int32_t cap, Jane
         hash = janet_hash(key);
     }
     int32_t index = janet_maphash(cap, hash);
-    int32_t i;
-    const JanetKV *first_bucket = NULL;
-    /* Higher half */
-    for (i = index; i < cap; i++) {
-        const JanetKV *kv = buckets + i;
-        if (janet_checktype(kv->key, JANET_NIL)) {
-            if (janet_checktype(kv->value, JANET_NIL)) {
-                return kv;
-            } else if (NULL == first_bucket) {
-                first_bucket = kv;
-            }
-        } else if (janet_bitwise_same(kv->key, key)) {
-            return buckets + i;
-        }
-    }
-    /* Lower half */
-    for (i = 0; i < index; i++) {
-        const JanetKV *kv = buckets + i;
-        if (janet_checktype(kv->key, JANET_NIL)) {
-            if (janet_checktype(kv->value, JANET_NIL)) {
-                return kv;
-            } else if (NULL == first_bucket) {
-                first_bucket = kv;
-            }
-        } else if (janet_bitwise_same(kv->key, key)) {
-            return buckets + i;
-        }
-    }
-    return first_bucket;
+    DICT_PROBE(buckets, cap, index, kv,
+               janet_bitwise_same(kv->key, key));
 }
 
 #define HARD_KEY_TYPES (JANET_TFLAG_NIL | JANET_TFLAG_STRING | JANET_TFLAG_TUPLE | JANET_TFLAG_STRUCT | JANET_TFLAG_ABSTRACT)
@@ -401,46 +393,16 @@ const JanetKV *janet_dict_find_keyword(
     const uint8_t *cstr, int32_t cstr_len) {
     int32_t hash = janet_string_calchash(cstr, cstr_len);
     int32_t index = janet_maphash(cap, hash);
-    int32_t i;
-    const JanetKV *first_bucket = NULL;
-    /* Higher half */
-    for (i = index; i < cap; i++) {
-        const JanetKV *kv = buckets + i;
-        if (janet_checktype(kv->key, JANET_NIL)) {
-            if (janet_checktype(kv->value, JANET_NIL)) {
-                return kv;
-            } else if (NULL == first_bucket) {
-                first_bucket = kv;
-            }
-        } else if (janet_checktype(kv->key, JANET_KEYWORD)) {
-            /* Works for symbol and keyword, too */
-            JanetString str = janet_unwrap_string(kv->key);
-            int32_t len = janet_string_length(str);
-            if (hash == janet_string_hash(str) && len == cstr_len && !memcmp(str, cstr, len)) {
-                return buckets + i;
-            }
-        }
-    }
-    /* Lower half */
-    for (i = 0; i < index; i++) {
-        const JanetKV *kv = buckets + i;
-        if (janet_checktype(kv->key, JANET_NIL)) {
-            if (janet_checktype(kv->value, JANET_NIL)) {
-                return kv;
-            } else if (NULL == first_bucket) {
-                first_bucket = kv;
-            }
-        } else if (janet_checktype(kv->key, JANET_KEYWORD)) {
-            /* Works for symbol and keyword, too */
-            JanetString str = janet_unwrap_string(kv->key);
-            int32_t len = janet_string_length(str);
-            if (hash == janet_string_hash(str) && len == cstr_len && !memcmp(str, cstr, len)) {
-                return buckets + i;
-            }
-        }
-    }
-    return first_bucket;
+    /* Works for symbol and keyword, too */
+    DICT_PROBE(buckets, cap, index, kv,
+               janet_checktype(kv->key, JANET_KEYWORD)
+               && hash == janet_string_hash(janet_unwrap_string(kv->key))
+               && cstr_len == janet_string_length(janet_unwrap_string(kv->key))
+               && !memcmp(janet_unwrap_string(kv->key), cstr, cstr_len));
 }
+
+#undef DICT_PROBE
+#undef DICT_PROBE_RANGE
 
 /* Get a value from a janet struct or table. */
 Janet janet_dictionary_get(const JanetKV *data, int32_t cap, Janet key) {
