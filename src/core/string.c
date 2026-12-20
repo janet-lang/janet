@@ -171,28 +171,28 @@ static int32_t kmp_next(struct kmp_state *state) {
 /* CFuns */
 
 JANET_DEFINE_SLICE(string, bytes,
-              "Returns a string based on a range of a byte "
-              "sequence `bytes`. The range is specified by "
-              "optional index arguments `start` and `end` "
-              "defaulting to 0 and the length of `bytes` "
-              "respectively. When non-negative, `start` is "
-              "inclusive and `end` is exclusive, i.e. [`start`, "
-              "`end`), and their values can range from 0 through "
-              "the length of `bytes`. When negative, `start` is "
-              "exclusive and `end` is inclusive, i.e. (`start`, "
-              "`end`], and their values can range from the "
-              "negative of one more than the length of `bytes` "
-              "through -1. If `start` or `end` is out of range, "
-              "an error is raised.",
-    JanetByteView, janet_getbytes, bytes, return janet_stringv(view.bytes, view.len))
+                   "Returns a string based on a range of a byte "
+                   "sequence `bytes`. The range is specified by "
+                   "optional index arguments `start` and `end` "
+                   "defaulting to 0 and the length of `bytes` "
+                   "respectively. When non-negative, `start` is "
+                   "inclusive and `end` is exclusive, i.e. [`start`, "
+                   "`end`), and their values can range from 0 through "
+                   "the length of `bytes`. When negative, `start` is "
+                   "exclusive and `end` is inclusive, i.e. (`start`, "
+                   "`end`], and their values can range from the "
+                   "negative of one more than the length of `bytes` "
+                   "through -1. If `start` or `end` is out of range, "
+                   "an error is raised.",
+                   JanetByteView, janet_getbytes, bytes, return janet_stringv(view.bytes, view.len))
 
 JANET_DEFINE_SLICE(symbol, bytes,
-    "Same as `string/slice`, but returns a symbol.",
-    JanetByteView, janet_getbytes, bytes, return janet_symbolv(view.bytes, view.len))
+                   "Same as `string/slice`, but returns a symbol.",
+                   JanetByteView, janet_getbytes, bytes, return janet_symbolv(view.bytes, view.len))
 
 JANET_DEFINE_SLICE(keyword, bytes,
-    "Same as `string/slice`, but returns a keyword.",
-    JanetByteView, janet_getbytes, bytes, return janet_keywordv(view.bytes, view.len))
+                   "Same as `string/slice`, but returns a keyword.",
+                   JanetByteView, janet_getbytes, bytes, return janet_keywordv(view.bytes, view.len))
 
 JANET_CORE_FN(cfun_string_repeat,
               "(string/repeat bytes n)",
@@ -490,7 +490,9 @@ JANET_CORE_FN(cfun_string_checkset,
 
 Janet janet_join_bytes(int32_t count, const Janet *items,
                        const JanetByteView *sep, JanetType type) {
-    JanetByteView joiner = sep ? *sep : (JanetByteView){NULL, 0};
+    JanetByteView joiner = sep ? *sep : (JanetByteView) {
+        NULL, 0
+    };
     JanetByteView v = {(const uint8_t *)"", 0};
     int64_t len = 0;
     int32_t i = 0;
@@ -506,7 +508,9 @@ Janet janet_join_bytes(int32_t count, const Janet *items,
     if (i < count) {
         b = janet_buffer(type != JANET_BUFFER && count > 2 ? 32 : 0);
         for (i = 0; i < count; i++) janet_to_string_b(b, items[i]);
-        v = (JanetByteView){b->data, b->count};
+        v = (JanetByteView) {
+            b->data, b->count
+        };
     } else if (sep || count > 1 || type == JANET_BUFFER) {
         if (type == JANET_BUFFER) b = janet_buffer((int32_t)len);
         uint8_t *buf = b ? b->data : type == JANET_STRING ? janet_string_begin((int32_t)len) :
@@ -517,21 +521,33 @@ Janet janet_join_bytes(int32_t count, const Janet *items,
                 safe_memcpy(out, joiner.bytes, joiner.len);
                 out += joiner.len;
             }
-            v = (JanetByteView){NULL, 0};
+            v = (JanetByteView) {
+                NULL, 0
+            };
             janet_bytes_view(items[i], &v.bytes, &v.len);
             safe_memcpy(out, v.bytes, v.len);
             out += v.len;
         }
         if (type == JANET_STRING) return janet_wrap_string(janet_string_end(buf));
         if (b) b->count = (int32_t)len;
-        v = (JanetByteView){buf, (int32_t)len};
+        v = (JanetByteView) {
+            buf, (int32_t)len
+        };
     }
     Janet result;
     switch (type) {
-        case JANET_BUFFER: result = janet_wrap_buffer(b); break;
-        case JANET_SYMBOL: result = janet_symbolv(v.bytes, v.len); break;
-        case JANET_KEYWORD: result = janet_keywordv(v.bytes, v.len); break;
-        default: result = janet_stringv(v.bytes, v.len); break;
+        case JANET_BUFFER:
+            result = janet_wrap_buffer(b);
+            break;
+        case JANET_SYMBOL:
+            result = janet_symbolv(v.bytes, v.len);
+            break;
+        case JANET_KEYWORD:
+            result = janet_keywordv(v.bytes, v.len);
+            break;
+        default:
+            result = janet_stringv(v.bytes, v.len);
+            break;
     }
     if (scratch) janet_sfree(scratch);
     return result;

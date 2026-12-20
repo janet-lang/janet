@@ -487,8 +487,8 @@ JANET_CORE_FN(cfun_buffer_popn,
 }
 
 JANET_DEFINE_SLICE(buffer, bytes,
-    "Same as `string/slice`, but returns a buffer.",
-    JanetByteView, janet_getbytes, bytes, JANET_COPY_COLLECTION(JanetBuffer, janet_buffer, janet_wrap_buffer, view.bytes, view.len))
+                   "Same as `string/slice`, but returns a buffer.",
+                   JanetByteView, janet_getbytes, bytes, JANET_COPY_COLLECTION(JanetBuffer, janet_buffer, janet_wrap_buffer, view.bytes, view.len))
 
 static void bitloc(int32_t argc, Janet *argv, JanetBuffer **b, int32_t *index, int *bit) {
     janet_fixarity(argc, 2);

@@ -243,8 +243,8 @@ JANET_CORE_FN(cfun_array_ensure,
 }
 
 JANET_DEFINE_SLICE(array, ind,
-    "Same as `tuple/slice`, but returns an array.",
-    JanetView, janet_getindexed, items, JANET_COPY_COLLECTION(JanetArray, janet_array, janet_wrap_array, view.items, view.len))
+                   "Same as `tuple/slice`, but returns an array.",
+                   JanetView, janet_getindexed, items, JANET_COPY_COLLECTION(JanetArray, janet_array, janet_wrap_array, view.items, view.len))
 
 JANET_CORE_FN(cfun_array_concat,
               "(array/concat arr & parts)",

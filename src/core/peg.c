@@ -1040,7 +1040,9 @@ static void spec_set(Builder *b, int32_t argc, const Janet *argv) {
     Reserve r = reserve(b, 9);
     const uint8_t *str = peg_getset(b, argv[0]);
     uint32_t bitmap[8];
-    byteset_init(bitmap, (JanetByteView){str, janet_string_length(str)});
+    byteset_init(bitmap, (JanetByteView) {
+        str, janet_string_length(str)
+    });
     emit_rule(r, RULE_SET, 8, bitmap);
 }
 
