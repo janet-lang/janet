@@ -506,7 +506,13 @@ Janet janet_join_bytes(int32_t count, const Janet *items,
     JanetBuffer *b = NULL;
     uint8_t local[128], *scratch = NULL;
     if (i < count) {
-        b = janet_buffer(type != JANET_BUFFER && count > 2 ? 32 : 0);
+        if (type != JANET_BUFFER) {
+            int32_t start;
+            JanetBuffer *sb = janet_scratch_begin(&start);
+            for (i = 0; i < count; i++) janet_to_string_b(sb, items[i]);
+            return janet_scratch_end(start, type);
+        }
+        b = janet_buffer(0);
         for (i = 0; i < count; i++) janet_to_string_b(b, items[i]);
         v = (JanetByteView) {
             b->data, b->count
