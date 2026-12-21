@@ -158,7 +158,7 @@ REPL, and `janet-pm` for a comprehensive Janet project manager tool. The
 modules in `spork` are less stable than the interfaces in core Janet, although
 we try to prevent breaking changes to existing modules, with a preference to
 add new modules and functions. Spork requires a C compiler to build and install
-various extenstion components such as miniz and JSON utilities. Many spork
+various extension components such as miniz and JSON utilities. Many spork
 sub-modules, for example spork/path, are independent and can be manually
 vendored in programmer projects without fully installing spork.
 
