@@ -47,8 +47,22 @@
 (assert (deep= (buffer/blit @"xyz" :abc 1 nil nil -2 -1) @"xazb\0c") "buffer/blit both steps negative")
 (let [b @"abcdef"]
   (assert (deep= (buffer/blit b b nil nil nil -1 1) @"fedcba") "buffer/blit reverses in place"))
+(assert (deep= (buffer/blit @"" "abcdef" 0 0 6 1 -2) @"fdb") "buffer/blit uneven reverse stride")
+(assert (deep= (buffer/blit @"" "abc" 0 0 3 2147483647 -2147483648) @"c") "buffer/blit extreme steps")
+(let [dst (buffer "abcd")]
+  (assert (deep= (buffer/blit dst dst 1 0 4 -2 1) @"adcc\0b\0a") "buffer/blit overlap with gaps"))
+(let [dst (buffer "abcdefghijk")]
+  (assert (deep= (buffer/blit dst dst 0 2 8 -2 1) @"hbgdffehdjc") "buffer/blit reverse across a fixed point"))
+(let [dst (buffer "0123456789")]
+  (assert (deep= (buffer/blit dst dst 2 0 8 2 2) @"0103254769") "buffer/blit shifted equal strides"))
+(let [dst (buffer "abc")]
+  (assert-error "buffer/blit span overflow" (buffer/blit dst dst 1 0 3 -1073741824))
+  (assert (deep= dst @"abc") "buffer/blit overflow leaves destination intact"))
 (assert-error "buffer/blit indexed source" (buffer/blit @"" [65 66]))
 (assert-error "buffer/blit step overflow" (buffer/blit @"" "ab" nil nil nil 2147483647))
+(assert-error "buffer/blit dest before start" (buffer/blit @"a" "b" -3))
+(assert-error "buffer/blit end before start of source" (buffer/blit @"" "a" 0 0 -3))
+(assert-error "buffer/blit empty with zero step" (buffer/blit @"" "" 0 0 0 1 0))
 
 # buffer/push
 

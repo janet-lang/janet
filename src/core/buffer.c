@@ -150,34 +150,17 @@ void janet_buffer_push_u8(JanetBuffer *buffer, uint8_t byte) {
 
 /* Push a 16 bit unsigned integer to the buffer */
 void janet_buffer_push_u16(JanetBuffer *buffer, uint16_t x) {
-    janet_buffer_extra(buffer, 2);
-    buffer->data[buffer->count] = x & 0xFF;
-    buffer->data[buffer->count + 1] = (x >> 8) & 0xFF;
-    buffer->count += 2;
+    janet_buffer_push_ordered(buffer, JANET_REVERSE_LE, &x, sizeof(x));
 }
 
 /* Push a 32 bit unsigned integer to the buffer */
 void janet_buffer_push_u32(JanetBuffer *buffer, uint32_t x) {
-    janet_buffer_extra(buffer, 4);
-    buffer->data[buffer->count] = x & 0xFF;
-    buffer->data[buffer->count + 1] = (x >> 8) & 0xFF;
-    buffer->data[buffer->count + 2] = (x >> 16) & 0xFF;
-    buffer->data[buffer->count + 3] = (x >> 24) & 0xFF;
-    buffer->count += 4;
+    janet_buffer_push_ordered(buffer, JANET_REVERSE_LE, &x, sizeof(x));
 }
 
 /* Push a 64 bit unsigned integer to the buffer */
 void janet_buffer_push_u64(JanetBuffer *buffer, uint64_t x) {
-    janet_buffer_extra(buffer, 8);
-    buffer->data[buffer->count] = x & 0xFF;
-    buffer->data[buffer->count + 1] = (x >> 8) & 0xFF;
-    buffer->data[buffer->count + 2] = (x >> 16) & 0xFF;
-    buffer->data[buffer->count + 3] = (x >> 24) & 0xFF;
-    buffer->data[buffer->count + 4] = (x >> 32) & 0xFF;
-    buffer->data[buffer->count + 5] = (x >> 40) & 0xFF;
-    buffer->data[buffer->count + 6] = (x >> 48) & 0xFF;
-    buffer->data[buffer->count + 7] = (x >> 56) & 0xFF;
-    buffer->count += 8;
+    janet_buffer_push_ordered(buffer, JANET_REVERSE_LE, &x, sizeof(x));
 }
 
 /* C functions */
@@ -313,33 +296,12 @@ JANET_CORE_FN(cfun_buffer_chars,
     return argv[0];
 }
 
-static int should_reverse_bytes(const Janet *argv, int32_t argc) {
-    JanetKeyword order_kw = janet_getkeyword(argv, argc);
-    if (!janet_cstrcmp(order_kw, "le")) {
-#if JANET_BIG_ENDIAN
-        return 1;
-#endif
-    } else if (!janet_cstrcmp(order_kw, "be")) {
-#if JANET_LITTLE_ENDIAN
-        return 1;
-#endif
-    } else if (!janet_cstrcmp(order_kw, "native")) {
-        return 0;
-    } else {
-        janet_panicf("expected endianness :le, :be or :native, got %v", argv[1]);
-    }
-    return 0;
-}
-
-static Janet buffer_push_ordered(JanetBuffer *buffer, int reverse, void *data, int32_t n) {
-    uint8_t *bytes = data;
-    for (int32_t i = 0; reverse && i < n / 2; i++) {
-        uint8_t temp = bytes[i];
-        bytes[i] = bytes[n - 1 - i];
-        bytes[n - 1 - i] = temp;
-    }
-    janet_buffer_push_bytes(buffer, bytes, n);
-    return janet_wrap_buffer(buffer);
+static int should_reverse_bytes(const Janet *argv) {
+    JanetKeyword order = janet_getkeyword(argv, 1);
+    if (!janet_cstrcmp(order, "le")) return JANET_REVERSE_LE;
+    if (!janet_cstrcmp(order, "be")) return !JANET_REVERSE_LE;
+    if (!janet_cstrcmp(order, "native")) return 0;
+    janet_panicf("expected endianness :le, :be or :native, got %v", argv[1]);
 }
 
 JANET_CORE_FN(cfun_buffer_push_uint16,
@@ -349,9 +311,9 @@ JANET_CORE_FN(cfun_buffer_push_uint16,
               "Throws an error if size limit is exceeded.") {
     janet_fixarity(argc, 3);
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
-    int reverse = should_reverse_bytes(argv, 1);
+    int reverse = should_reverse_bytes(argv);
     uint16_t data = janet_getuinteger16(argv, 2);
-    return buffer_push_ordered(buffer, reverse, &data, sizeof(data));
+    return janet_buffer_push_ordered(buffer, reverse, &data, sizeof(data));
 }
 
 JANET_CORE_FN(cfun_buffer_push_uint32,
@@ -361,9 +323,9 @@ JANET_CORE_FN(cfun_buffer_push_uint32,
               "Throws an error if size limit is exceeded.") {
     janet_fixarity(argc, 3);
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
-    int reverse = should_reverse_bytes(argv, 1);
+    int reverse = should_reverse_bytes(argv);
     uint32_t data = janet_getuinteger(argv, 2);
-    return buffer_push_ordered(buffer, reverse, &data, sizeof(data));
+    return janet_buffer_push_ordered(buffer, reverse, &data, sizeof(data));
 }
 
 JANET_CORE_FN(cfun_buffer_push_uint64,
@@ -373,9 +335,9 @@ JANET_CORE_FN(cfun_buffer_push_uint64,
               "Throws an error if size limit is exceeded.") {
     janet_fixarity(argc, 3);
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
-    int reverse = should_reverse_bytes(argv, 1);
+    int reverse = should_reverse_bytes(argv);
     uint64_t data = janet_getuinteger64(argv, 2);
-    return buffer_push_ordered(buffer, reverse, &data, sizeof(data));
+    return janet_buffer_push_ordered(buffer, reverse, &data, sizeof(data));
 }
 
 JANET_CORE_FN(cfun_buffer_push_float32,
@@ -385,9 +347,9 @@ JANET_CORE_FN(cfun_buffer_push_float32,
               "as needed. Throws an error if size limit is exceeded.") {
     janet_fixarity(argc, 3);
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
-    int reverse = should_reverse_bytes(argv, 1);
+    int reverse = should_reverse_bytes(argv);
     float data = (float) janet_getnumber(argv, 2);
-    return buffer_push_ordered(buffer, reverse, &data, sizeof(data));
+    return janet_buffer_push_ordered(buffer, reverse, &data, sizeof(data));
 }
 
 JANET_CORE_FN(cfun_buffer_push_float64,
@@ -397,9 +359,9 @@ JANET_CORE_FN(cfun_buffer_push_float64,
               "as needed. Throws an error if size limit is exceeded.") {
     janet_fixarity(argc, 3);
     JanetBuffer *buffer = janet_getbuffer(argv, 0);
-    int reverse = should_reverse_bytes(argv, 1);
+    int reverse = should_reverse_bytes(argv);
     double data = janet_getnumber(argv, 2);
-    return buffer_push_ordered(buffer, reverse, &data, sizeof(data));
+    return janet_buffer_push_ordered(buffer, reverse, &data, sizeof(data));
 }
 
 JANET_CORE_FN(cfun_buffer_push_at,

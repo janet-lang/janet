@@ -115,8 +115,27 @@
 (let [a @[1 2 3 4 5 6]]
   (assert (deep= (array/blit a a nil nil nil 1 2) @[1 3 5 4 5 6]) "array/blit compacts in place")
   (assert (deep= (array/blit a a nil nil nil -1 1) @[6 5 4 5 3 1]) "array/blit reverses in place"))
+(assert (deep= (array/blit @[] [1 2 3 4 5 6] 0 0 6 1 -2) @[6 4 2]) "array/blit uneven reverse stride")
+(assert (deep= (array/blit @[9] [1 2 3] -1 -4 -1 2 2) @[9 1 nil 3]) "array/blit append with gaps")
+(assert (deep= (array/blit @[9] [1 2] 0 2 1 -2 -1) @[9]) "array/blit empty range")
+(assert (deep= (array/blit @[] [1 2] 0 0 2 -2147483648 -2147483648) @[2]) "array/blit minimum steps")
+(let [dst (array/slice [1 2 3])]
+  (assert (deep= (array/blit dst dst 1 0 3 2 1) @[1 1 3 2 nil 3]) "array/blit overlap with growth"))
+(let [dst (range 11)]
+  (assert (deep= (array/blit dst dst 2 0 11 1 2) @[0 1 0 2 4 6 8 10 8 9 10]) "array/blit overlapping contraction across a fixed point"))
+(let [dst (range 11)]
+  (assert (deep= (array/blit dst dst 0 2 8 2 1) @[2 1 3 3 4 5 5 7 6 9 7]) "array/blit overlapping expansion across a fixed point"))
+(let [dst (array/slice [1 2])]
+  (assert (deep= (array/concat dst dst dst) @[1 2 1 2 1 2 1 2]) "array/concat repeated self"))
 (assert-error "array/blit bytes source" (array/blit @[] "abc"))
 (assert-error "array/blit zero step" (array/blit @[] [1] nil nil nil 1 0))
+(assert-error "array/blit dest past end" (array/blit @[1] [2] 2))
+(assert-error "array/blit src before start" (array/blit @[] [1] 0 -3))
+(assert-error "array/blit src past end" (array/blit @[] [1] 0 0 2))
+(assert-error "array/blit empty with zero step" (array/blit @[] [] 0 0 0 0))
+(assert-error "array/blit positive overflow" (array/blit @[] [1 2 3] 0 0 3 1073741824))
+(assert-error "array/blit negative overflow" (array/blit @[] [1 2] 0 0 2 -2147483648))
+(assert-error "array/blit step outside int32" (array/blit @[] [1] 0 0 1 1 2147483648))
 
 (end-suite)
 

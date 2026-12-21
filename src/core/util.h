@@ -102,7 +102,25 @@ int janet_is_symbol_char(uint8_t c);
 
 extern const char janet_base64[65];
 
-/* Count initial indices with a + i * delta < b. All distances in bytes */
+static inline void janet_storage_fill_values(Janet *dest, int32_t n, Janet value) {
+    for (int32_t i = 0; i < n; i++) dest[i] = value;
+}
+
+#ifdef JANET_BIG_ENDIAN
+#define JANET_REVERSE_LE 1
+#else
+#define JANET_REVERSE_LE 0
+#endif
+
+static inline Janet janet_buffer_push_ordered(JanetBuffer *buffer, int reverse, const void *data, int32_t n) {
+    const uint8_t *bytes = data;
+    janet_buffer_extra(buffer, n);
+    uint8_t *out = buffer->data + buffer->count;
+    for (int32_t i = 0; i < n; i++) out[i] = bytes[reverse ? n - 1 - i : i];
+    buffer->count += n;
+    return janet_wrap_buffer(buffer);
+}
+
 static inline int32_t blit_split(uintptr_t a, uintptr_t b, int64_t delta, int32_t n) {
     if (a >= b) return 0;
     if (!delta) return n;
