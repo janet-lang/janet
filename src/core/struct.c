@@ -185,6 +185,7 @@ JanetTable *janet_struct_to_table(const JanetKV *st) {
     table->proto = NULL;
     table->data = array_allocate(sizeof(JanetKV), table->capacity);
     if (!table->data) JANET_OUT_OF_MEMORY;
+    janet_gcpressure((size_t)table->capacity * sizeof(JanetKV));
     memcpy(table->data, st, (size_t)table->capacity * sizeof(JanetKV));
     return table;
 }

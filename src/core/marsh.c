@@ -865,6 +865,7 @@ static const uint8_t *unmarshal_one_env(
             if (!env->as.values) {
                 JANET_OUT_OF_MEMORY;
             }
+            janet_gcpressure(sizeof(Janet) * (size_t) length);
             env->offset = 0;
             for (int32_t i = 0; i < length; i++)
                 data = unmarshal_one(st, data, env->as.values + i, flags);
@@ -1130,6 +1131,7 @@ static const uint8_t *unmarshal_one_fiber(
     if (!fiber->data) {
         JANET_OUT_OF_MEMORY;
     }
+    janet_gcpressure(sizeof(Janet) * (size_t) fiber->capacity);
     janet_storage_fill_values(fiber->data, fiber->capacity, janet_wrap_nil());
 
     /* get frames */

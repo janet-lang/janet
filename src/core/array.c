@@ -66,14 +66,9 @@ JanetArray *janet_array_weak(int32_t capacity) {
 
 /* Creates a new array from n elements. */
 JanetArray *janet_array_n(const Janet *elements, int32_t n) {
-    JanetArray *array = janet_gcalloc(JANET_MEMORY_ARRAY, sizeof(JanetArray));
-    array->capacity = n;
-    array->count = n;
-    array->data = array_allocate(sizeof(Janet), (size_t) n);
-    if (!array->data) {
-        JANET_OUT_OF_MEMORY;
-    }
+    JanetArray *array = janet_array(n);
     safe_memcpy(array->data, elements, (size_t)n * sizeof(Janet));
+    array->count = n;
     return array;
 }
 
