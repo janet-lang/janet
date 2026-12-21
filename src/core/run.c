@@ -24,6 +24,7 @@
 #include "features.h"
 #include <janet.h>
 #include "state.h"
+#include <string.h>
 #endif
 
 /* Run a string of code. The return value is a set of error flags, JANET_DO_ERROR_RUNTIME, JANET_DO_ERROR_COMPILE, and JANET_DO_ERROR_PARSE if
@@ -137,9 +138,7 @@ int janet_dobytes(JanetTable *env, const uint8_t *bytes, int32_t len, const char
 }
 
 int janet_dostring(JanetTable *env, const char *str, const char *sourcePath, Janet *out) {
-    int32_t len = 0;
-    while (str[len]) ++len;
-    return janet_dobytes(env, (const uint8_t *)str, len, sourcePath, out);
+    return janet_dobytes(env, (const uint8_t *)str, (int32_t)strlen(str), sourcePath, out);
 }
 
 /* Run a fiber to completion (use event loop if enabled). Return the status. */

@@ -556,25 +556,18 @@ JanetCFunRegistry *janet_registry_get(JanetCFunction key) {
     if (janet_vm.registry_dirty) {
         janet_registry_sort();
     }
-    for (size_t i = 0; i < janet_vm.registry_count; i++) {
-        if (janet_vm.registry[i].cfun == key) {
-            return janet_vm.registry + i;
-        }
-    }
     JanetCFunRegistry *lo = janet_vm.registry;
     JanetCFunRegistry *hi = lo + janet_vm.registry_count;
     while (lo < hi) {
         JanetCFunRegistry *mid = lo + (hi - lo) / 2;
-        if (mid->cfun == key) {
-            return mid;
-        }
-        if ((void *)(mid->cfun) > (void *)(key)) {
-            hi = mid;
-        } else {
+        if ((void *)mid->cfun < (void *)key) {
             lo = mid + 1;
+        } else {
+            hi = mid;
         }
     }
-    return NULL;
+    return lo < janet_vm.registry + janet_vm.registry_count && lo->cfun == key
+           ? lo : NULL;
 }
 
 typedef struct {

@@ -764,8 +764,7 @@ void janet_dynprintf(const char *name, FILE *dflt_file, const char *format, ...)
         case JANET_ABSTRACT: {
             FILE *f = dflt_file;
             JanetBuffer buffer;
-            int32_t len = 0;
-            while (format[len]) len++;
+            int32_t len = (int32_t)strlen(format);
             janet_buffer_init(&buffer, len);
             janet_formatbv(&buffer, format, args);
             if (xtype == JANET_ABSTRACT) {
@@ -782,8 +781,7 @@ void janet_dynprintf(const char *name, FILE *dflt_file, const char *format, ...)
         }
         case JANET_FUNCTION: {
             JanetFunction *fun = janet_unwrap_function(x);
-            int32_t len = 0;
-            while (format[len]) len++;
+            int32_t len = (int32_t)strlen(format);
             JanetBuffer *buf = janet_buffer(len);
             janet_formatbv(buf, format, args);
             Janet args[1] = { janet_wrap_buffer(buf) };

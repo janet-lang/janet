@@ -120,18 +120,7 @@ void janet_buffer_extra(JanetBuffer *buffer, int32_t n) {
     if ((int64_t)n + buffer->count > INT32_MAX) {
         janet_panic("buffer overflow");
     }
-    int32_t new_size = buffer->count + n;
-    if (new_size > buffer->capacity) {
-        janet_buffer_can_realloc(buffer);
-        int32_t new_capacity = (new_size > (INT32_MAX / 2)) ? INT32_MAX : (new_size * 2);
-        uint8_t *new_data = janet_realloc(buffer->data, new_capacity * sizeof(uint8_t));
-        janet_gcpressure(new_capacity - buffer->capacity);
-        if (NULL == new_data) {
-            JANET_OUT_OF_MEMORY;
-        }
-        buffer->data = new_data;
-        buffer->capacity = new_capacity;
-    }
+    janet_buffer_ensure(buffer, buffer->count + n, 2);
 }
 
 /* Push a cstring to buffer */

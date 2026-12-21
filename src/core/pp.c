@@ -136,73 +136,29 @@ static void string_description_b(JanetBuffer *buffer, const char *title, void *p
 }
 
 static int janet_escape_string_impl(JanetBuffer *buffer, const uint8_t *str, int32_t len) {
+    static const uint8_t escapes[256] = {
+        ['"'] = '"', ['\\'] = '\\', ['\n'] = 'n', ['\r'] = 'r',
+        ['\0'] = '0', ['\f'] = 'f', ['\v'] = 'v', ['\a'] = 'a',
+        ['\b'] = 'b', [27] = 'e', ['\t'] = 't'
+    };
+    int32_t start = buffer->count;
     janet_buffer_push_u8(buffer, '"');
-    int align = 1;
-    for (int32_t i = 0; i < len; ++i) {
-        uint8_t c = str[i];
-        switch (c) {
-            case '"':
-                janet_buffer_push_bytes(buffer, (const uint8_t *)"\\\"", 2);
-                align += 2;
-                break;
-            case '\n':
-                janet_buffer_push_bytes(buffer, (const uint8_t *)"\\n", 2);
-                align += 2;
-                break;
-            case '\r':
-                janet_buffer_push_bytes(buffer, (const uint8_t *)"\\r", 2);
-                align += 2;
-                break;
-            case '\0':
-                janet_buffer_push_bytes(buffer, (const uint8_t *)"\\0", 2);
-                align += 2;
-                break;
-            case '\f':
-                janet_buffer_push_bytes(buffer, (const uint8_t *)"\\f", 2);
-                align += 2;
-                break;
-            case '\v':
-                janet_buffer_push_bytes(buffer, (const uint8_t *)"\\v", 2);
-                align += 2;
-                break;
-            case '\a':
-                janet_buffer_push_bytes(buffer, (const uint8_t *)"\\a", 2);
-                align += 2;
-                break;
-            case '\b':
-                janet_buffer_push_bytes(buffer, (const uint8_t *)"\\b", 2);
-                align += 2;
-                break;
-            case 27:
-                janet_buffer_push_bytes(buffer, (const uint8_t *)"\\e", 2);
-                align += 2;
-                break;
-            case '\\':
-                janet_buffer_push_bytes(buffer, (const uint8_t *)"\\\\", 2);
-                align += 2;
-                break;
-            case '\t':
-                janet_buffer_push_bytes(buffer, (const uint8_t *)"\\t", 2);
-                align += 2;
-                break;
-            default:
-                if (c < 32 || c > 126) {
-                    uint8_t buf[4];
-                    buf[0] = '\\';
-                    buf[1] = 'x';
-                    buf[2] = janet_base64[(c >> 4) & 0xF];
-                    buf[3] = janet_base64[c & 0xF];
-                    janet_buffer_push_bytes(buffer, buf, 4);
-                    align += 4;
-                } else {
-                    janet_buffer_push_u8(buffer, c);
-                    align++;
-                }
-                break;
+    for (int32_t i = 0; i < len;) {
+        uint8_t c = str[i++];
+        if (escapes[c]) {
+            uint8_t esc[2] = {'\\', escapes[c]};
+            janet_buffer_push_bytes(buffer, esc, 2);
+        } else if (c < 32 || c > 126) {
+            uint8_t buf[4] = {'\\', 'x', janet_base64[c >> 4], janet_base64[c & 0xF]};
+            janet_buffer_push_bytes(buffer, buf, 4);
+        } else {
+            int32_t lo = i - 1;
+            while (i < len && str[i] >= 32 && str[i] <= 126 && !escapes[str[i]]) ++i;
+            janet_buffer_push_bytes(buffer, str + lo, i - lo);
         }
     }
     janet_buffer_push_u8(buffer, '"');
-    return align + 1;
+    return buffer->count - start;
 }
 
 static void janet_escape_string_b(JanetBuffer *buffer, const uint8_t *str) {
@@ -1134,10 +1090,9 @@ const uint8_t *janet_formatc(const char *format, ...) {
     va_list args;
     const uint8_t *ret;
     JanetBuffer buffer;
-    int32_t len = 0;
 
     /* Calculate length, init buffer and args */
-    while (format[len]) len++;
+    int32_t len = (int32_t)strlen(format);
     janet_buffer_init(&buffer, len);
     va_start(args, format);
 
