@@ -1090,10 +1090,9 @@ const uint8_t *janet_formatc(const char *format, ...) {
     va_list args;
     const uint8_t *ret;
     JanetBuffer buffer;
-    int32_t len = 0;
 
     /* Calculate length, init buffer and args */
-    while (format[len]) len++;
+    int32_t len = (int32_t)strlen(format);
     janet_buffer_init(&buffer, len);
     va_start(args, format);
 

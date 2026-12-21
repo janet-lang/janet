@@ -66,8 +66,7 @@ void janetc_lintf(JanetCompiler *c, JanetCompileLintLevel level, const char *for
         /* format message */
         va_list args;
         JanetBuffer buffer;
-        int32_t len = 0;
-        while (format[len]) len++;
+        int32_t len = (int32_t)strlen(format);
         janet_buffer_init(&buffer, len);
         va_start(args, format);
         janet_formatbv(&buffer, format, args);
