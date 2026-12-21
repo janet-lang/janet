@@ -39,7 +39,7 @@ may require changes before being merged.
 
 Bot pull requests will not be accepted, and anonymous submissions, including
 new accounts, unknown emails, and first time contributors will be subjected
-to greater scrutiny and code reivew. Automatically generated and filed bug
+to greater scrutiny and code review. Automatically generated and filed bug
 reports MAY be ok, if they are of consistent and good quality, such as
 OSSFuzz or well constructed CI pipelines.
 
