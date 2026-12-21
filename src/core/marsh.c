@@ -1130,9 +1130,7 @@ static const uint8_t *unmarshal_one_fiber(
     if (!fiber->data) {
         JANET_OUT_OF_MEMORY;
     }
-    for (int32_t i = 0; i < fiber->capacity; i++) {
-        fiber->data[i] = janet_wrap_nil();
-    }
+    janet_storage_fill_values(fiber->data, fiber->capacity, janet_wrap_nil());
 
     /* get frames */
     int32_t stack = frame;

@@ -99,11 +99,8 @@ void janet_array_setcount(JanetArray *array, int32_t count) {
     if (count < 0)
         return;
     if (count > array->count) {
-        int32_t i;
         janet_array_ensure(array, count, 1);
-        for (i = array->count; i < count; i++) {
-            array->data[i] = janet_wrap_nil();
-        }
+        janet_storage_fill_values(array->data + array->count, count - array->count, janet_wrap_nil());
     }
     array->count = count;
 }
@@ -169,9 +166,7 @@ JANET_CORE_FN(cfun_array_new_filled,
     int32_t count = janet_getnat(argv, 0);
     Janet x = (argc == 2) ? argv[1] : janet_wrap_nil();
     JanetArray *array = janet_array(count);
-    for (int32_t i = 0; i < count; i++) {
-        array->data[i] = x;
-    }
+    janet_storage_fill_values(array->data, count, x);
     array->count = count;
     return janet_wrap_array(array);
 }
@@ -184,9 +179,7 @@ JANET_CORE_FN(cfun_array_fill,
     janet_arity(argc, 1, 2);
     JanetArray *array = janet_getarray(argv, 0);
     Janet x = (argc == 2) ? argv[1] : janet_wrap_nil();
-    for (int32_t i = 0; i < array->count; i++) {
-        array->data[i] = x;
-    }
+    janet_storage_fill_values(array->data, array->count, x);
     return argv[0];
 }
 

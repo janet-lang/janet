@@ -77,9 +77,7 @@ JanetFiber *janet_fiber_reset(JanetFiber *fiber, JanetFunction *callee, int32_t 
             memcpy(fiber->data + fiber->stacktop, argv, argc * sizeof(Janet));
         } else {
             /* If argv not given, fill with nil */
-            for (int32_t i = 0; i < argc; i++) {
-                fiber->data[fiber->stacktop + i] = janet_wrap_nil();
-            }
+            janet_storage_fill_values(fiber->data + fiber->stacktop, argc, janet_wrap_nil());
         }
         fiber->stacktop = newstacktop;
     }
@@ -192,7 +190,6 @@ static Janet make_struct_n(const Janet *args, int32_t n) {
 int janet_fiber_funcframe(JanetFiber *fiber, JanetFunction *func) {
     JanetStackFrame *newframe;
 
-    int32_t i;
     int32_t oldtop = fiber->stacktop;
     int32_t oldframe = fiber->frame;
     int32_t nextframe = fiber->stackstart;
@@ -212,9 +209,7 @@ int janet_fiber_funcframe(JanetFiber *fiber, JanetFunction *func) {
     }
 
     /* Nil unset stack arguments (Needed for gc correctness) */
-    for (i = fiber->stacktop; i < nextstacktop; ++i) {
-        fiber->data[i] = janet_wrap_nil();
-    }
+    janet_storage_fill_values(fiber->data + fiber->stacktop, nextstacktop - fiber->stacktop, janet_wrap_nil());
 
     /* Set up the next frame */
     fiber->frame = nextframe;
@@ -331,7 +326,6 @@ void janet_env_maybe_detach(JanetFuncEnv *env) {
 
 /* Create a tail frame for a function */
 int janet_fiber_funcframe_tail(JanetFiber *fiber, JanetFunction *func) {
-    int32_t i;
     int32_t nextframetop = fiber->frame + func->def->slotcount;
     int32_t nextstacktop = nextframetop + JANET_FRAME_SIZE;
     int32_t next_arity = fiber->stacktop - fiber->stackstart;
@@ -360,7 +354,7 @@ int janet_fiber_funcframe_tail(JanetFiber *fiber, JanetFunction *func) {
         int st = func->def->flags & JANET_FUNCDEF_FLAG_STRUCTARG;
         if (tuplehead >= fiber->stacktop) {
             if (tuplehead >= fiber->capacity) janet_fiber_setcapacity(fiber, 2 * (tuplehead + 1));
-            for (i = fiber->stacktop; i < tuplehead; ++i) fiber->data[i] = janet_wrap_nil();
+            janet_storage_fill_values(fiber->data + fiber->stacktop, tuplehead - fiber->stacktop, janet_wrap_nil());
             fiber->data[tuplehead] = st
                                      ? make_struct_n(NULL, 0)
                                      : janet_wrap_tuple(janet_tuple_n(NULL, 0));
@@ -381,8 +375,7 @@ int janet_fiber_funcframe_tail(JanetFiber *fiber, JanetFunction *func) {
     if (stacksize) memmove(fiber->data + fiber->frame, fiber->data + fiber->stackstart, stacksize * sizeof(Janet));
 
     /* Nil unset locals (Needed for functional correctness) */
-    for (i = fiber->frame + stacksize; i < nextframetop; ++i)
-        fiber->data[i] = janet_wrap_nil();
+    janet_storage_fill_values(fiber->data + fiber->frame + stacksize, nextframetop - fiber->frame - stacksize, janet_wrap_nil());
 
     /* Set stack stuff */
     fiber->stacktop = fiber->stackstart = nextstacktop;
