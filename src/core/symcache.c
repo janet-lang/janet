@@ -153,6 +153,7 @@ static void janet_symcache_put(const uint8_t *x, const uint8_t **bucket) {
         bucket = janet_symcache_find(x, &status);
     }
     /* Add x to the cache */
+    if (*bucket == JANET_SYMCACHE_DELETED) janet_vm.cache_deleted--;
     janet_vm.cache_count++;
     *bucket = x;
 }
