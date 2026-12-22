@@ -959,7 +959,7 @@ static Janet janet_so_getname(const void *sa_any, socklen_t sa_size) {
             janet_assert(max_c <= (int32_t)sizeof(buffer), "address would be truncated");
             if (sun->sun_path[0] == '\0') buffer[c++] = '@';
             /* Copy the string without reading over sun_path or buffer, causing overflow */
-            while (c < max_c && sun->sun_path[c]) {
+            while (c < max_c && c < (int32_t)sizeof(sun->sun_path) && sun->sun_path[c]) {
                 buffer[c] = sun->sun_path[c];
                 c++;
             }
