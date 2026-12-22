@@ -62,6 +62,11 @@ COMMON_CFLAGS:=-std=c99 -Wall -Wextra -Isrc/include -Isrc/conf -fvisibility=hidd
 BOOT_CFLAGS:=-DJANET_BOOTSTRAP -DJANET_BUILD=$(JANET_BUILD) -O0 $(COMMON_CFLAGS) -g
 BUILD_CFLAGS:=$(CFLAGS) $(COMMON_CFLAGS)
 
+HOSTCC_VERSION:=$(shell $(HOSTCC) --version 2>/dev/null)
+ifneq ($(findstring clang,$(HOSTCC_VERSION))$(findstring Free Software Foundation,$(HOSTCC_VERSION)),)
+	BUILD_CFLAGS+=-ffunction-sections -fdata-sections
+endif
+
 # Disable amalgamated build
 ifeq ($(JANET_NO_AMALG), 1)
 	JANET_TARGET_OBJECTS+=$(patsubst src/%.c,build/%.bin.o,$(JANET_CORE_SOURCES))

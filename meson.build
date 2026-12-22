@@ -218,6 +218,9 @@ if cc.has_argument('-fvisibility=hidden')
 else
   lib_cflags = []
 endif
+if cc.get_id() in ['gcc', 'clang']
+  lib_cflags += ['-ffunction-sections', '-fdata-sections']
+endif
 if get_option('shared')
   libjanet = library('janet', janetc,
     include_directories : incdir,
