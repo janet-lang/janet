@@ -1746,14 +1746,18 @@
   `get`, `length`, and `put` methods.
   ``
   [x]
-  (var i 0)
-  (var j (length x))
-  (while (< i (-- j))
-    (def v (in x i))
-    (put x i (in x j))
-    (put x j v)
-    (++ i))
-  x)
+  (cond
+    (array? x) (array/blit x x nil nil nil -1)
+    (buffer? x) (buffer/blit x x nil nil nil -1)
+    :else (do
+            (var i 0)
+            (var j (length x))
+            (while (< i (-- j))
+              (def v (in x i))
+              (put x i (in x j))
+              (put x j v)
+              (++ i))
+            x)))
 
 (defn reverse
   ``
@@ -1764,16 +1768,16 @@
   `get` and `next` methods.
   ``
   [x]
-  (if (lengthable? x)
-    (do
-      (var n (length x))
-      (def ret (if (bytes? x)
-                 (buffer/new-filled n)
-                 (array/new-filled n)))
-      (each v x
-        (put ret (-- n) v))
-      ret)
-    (reverse! (seq [v :in x] v))))
+  (cond
+    (indexed? x) (array/blit (array/new (length x)) x nil nil nil -1)
+    (bytes? x) (buffer/blit (buffer/new (length x)) x nil nil nil -1)
+    (lengthable? x) (do
+                      (var n (length x))
+                      (def ret (array/new-filled n))
+                      (each v x
+                        (put ret (-- n) v))
+                      ret)
+    :else (reverse! (seq [v :in x] v))))
 
 (defn invert
   ``
@@ -2079,20 +2083,21 @@
   [val x]
   (var k (next x nil))
   (if (not= nil k)
-    (if (lengthable? x)
-      (do
-        (def ret (array/new-filled (- (* 2 (length x)) 1) val))
-        (var i 0)
-        (while (not= nil k)
-          (put ret i (in x k))
-          (set k (next x k))
-          (+= i 2))
-        ret)
-      (do
-        (def ret @[(in x k)])
-        (while (not= nil (set k (next x k)))
-          (array/push ret val (in x k)))
-        ret))
+    (cond
+      (indexed? x) (array/blit (array/new-filled (- (* 2 (length x)) 1) val) x nil nil nil 2)
+      (lengthable? x) (do
+                        (def ret (array/new-filled (- (* 2 (length x)) 1) val))
+                        (var i 0)
+                        (while (not= nil k)
+                          (put ret i (in x k))
+                          (set k (next x k))
+                          (+= i 2))
+                        ret)
+      :else (do
+              (def ret @[(in x k)])
+              (while (not= nil (set k (next x k)))
+                (array/push ret val (in x k)))
+              ret))
     @[]))
 
 (defn- partition-slice
@@ -2339,7 +2344,7 @@
       # match predicated binding
       (and (= t :tuple) (>= (length pattern) 2))
       (do
-        (array/push preds ;(slice pattern 1))
+        (array/blit preds pattern (length preds) 1)
         (visit-pattern-2 anda gun preds parent-sym key (pattern 0)))
 
       # match literal
@@ -4017,7 +4022,7 @@
           [src cur]
           (def offset 5)
           (def beg (max 1 (- cur offset)))
-          (def lines (array/concat @[""] (string/split "\n" src)))
+          (def lines (array/insert (string/split "\n" src) 0 ""))
           (def end (min (+ cur offset) (length lines)))
           (def digits (inc (math/floor (math/log10 end))))
           (def fmt-str (string "%" digits "d: %s"))
@@ -4341,9 +4346,10 @@
     [name alias ret-type & body]
     (def real-ret-type (eval ret-type))
     (def meta (slice body 0 -2))
-    (def arg-pairs (partition 2 (last body)))
-    (def formal-args (map 0 arg-pairs))
-    (def type-args (map 1 arg-pairs))
+    (def args (last body))
+    (assert (even? (length args)) "expected argument-type pairs")
+    (def formal-args (array/blit @[] args 0 0 nil 1 2))
+    (def type-args (array/blit @[] args 0 0 nil -1 -2))
     (def computed-type-args (eval ~[,;type-args]))
     (if (dyn *flychecking*)
       (break ~(defn ,alias ,;meta [,;formal-args] nil)))

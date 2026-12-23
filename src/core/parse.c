@@ -511,11 +511,9 @@ static Janet close_tuple(JanetParser *p, JanetParseState *state, int32_t flag) {
 }
 
 static Janet close_array(JanetParser *p, JanetParseState *state) {
-    JanetArray *array = janet_array(state->argn);
-    for (int32_t i = state->argn - 1; i >= 0; i--)
-        array->data[i] = p->args[--p->argcount];
-    array->count = state->argn;
-    return janet_wrap_array(array);
+    p->argcount -= state->argn;
+    return janet_wrap_array(janet_array_n(
+        state->argn ? p->args + p->argcount : NULL, state->argn));
 }
 
 static Janet close_struct(JanetParser *p, JanetParseState *state) {

@@ -31,14 +31,8 @@
 #define JANET_TABLE_FLAG_STACK 0x10000
 
 static void *janet_memalloc_empty_local(int32_t count) {
-    int32_t i;
     void *mem = janet_smalloc((size_t) count * sizeof(JanetKV));
-    JanetKV *mmem = (JanetKV *)mem;
-    for (i = 0; i < count; i++) {
-        JanetKV *kv = mmem + i;
-        kv->key = janet_wrap_nil();
-        kv->value = janet_wrap_nil();
-    }
+    janet_memempty((JanetKV *) mem, count);
     return mem;
 }
 
@@ -264,6 +258,7 @@ JanetTable *janet_table_clone(JanetTable *table) {
     if (NULL == newTable->data) {
         JANET_OUT_OF_MEMORY;
     }
+    janet_gcpressure((size_t) newTable->capacity * sizeof(JanetKV));
     memcpy(newTable->data, table->data, (size_t) table->capacity * sizeof(JanetKV));
     return newTable;
 }

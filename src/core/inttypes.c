@@ -256,13 +256,9 @@ JANET_CORE_FN(cfun_to_bytes,
     if (argc > 1 && !janet_checktype(argv[1], JANET_NIL)) {
         JanetKeyword endianness_kw = janet_getkeyword(argv, 1);
         if (!janet_cstrcmp(endianness_kw, "le")) {
-#if JANET_BIG_ENDIAN
-            reverse = 1;
-#endif
+            reverse = JANET_REVERSE_LE;
         } else if (!janet_cstrcmp(endianness_kw, "be")) {
-#if JANET_LITTLE_ENDIAN
-            reverse = 1;
-#endif
+            reverse = !JANET_REVERSE_LE;
         } else {
             janet_panicf("int/to-bytes: expected endianness :le, :be or nil, got %v", argv[1]);
         }
@@ -275,22 +271,11 @@ JANET_CORE_FN(cfun_to_bytes,
         }
 
         buffer = janet_unwrap_buffer(argv[2]);
-        janet_buffer_extra(buffer, 8);
     } else {
         buffer = janet_buffer(8);
     }
 
-    uint8_t *bytes = janet_unwrap_abstract(argv[0]);
-    if (reverse) {
-        for (int i = 0; i < 8; ++i) {
-            buffer->data[buffer->count + 7 - i] = bytes[i];
-        }
-    } else {
-        memcpy(buffer->data + buffer->count, bytes, 8);
-    }
-    buffer->count += 8;
-
-    return janet_wrap_buffer(buffer);
+    return janet_buffer_push_ordered(buffer, reverse, janet_unwrap_abstract(argv[0]), 8);
 }
 
 /*

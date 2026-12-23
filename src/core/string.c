@@ -205,10 +205,9 @@ JANET_CORE_FN(cfun_string_repeat,
     int64_t mulres = (int64_t) rep * view.len;
     if (mulres > INT32_MAX) janet_panic("result string is too long");
     uint8_t *newbuf = janet_string_begin((int32_t) mulres);
-    uint8_t *end = newbuf + mulres;
-    for (uint8_t *p = newbuf; p < end; p += view.len) {
-        safe_memcpy(p, view.bytes, view.len);
-    }
+    safe_memcpy(newbuf, view.bytes, view.len);
+    for (int64_t have = view.len; have < mulres; have *= 2)
+        memcpy(newbuf + have, newbuf, (size_t)(have < mulres - have ? have : mulres - have));
     return janet_wrap_string(janet_string_end(newbuf));
 }
 

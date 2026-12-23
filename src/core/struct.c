@@ -178,14 +178,15 @@ Janet janet_struct_get_ex(const JanetKV *st, Janet key, JanetStruct *which) {
 
 /* Convert struct to table */
 JanetTable *janet_struct_to_table(const JanetKV *st) {
-    JanetTable *table = janet_table(janet_struct_length(st));
-    int32_t i;
-    for (i = 0; i < janet_struct_capacity(st); i++) {
-        const JanetKV *kv = st + i;
-        if (!janet_checktype(kv->key, JANET_NIL)) {
-            janet_table_put(table, kv->key, kv->value);
-        }
-    }
+    JanetTable *table = janet_gcalloc(JANET_MEMORY_TABLE, sizeof(JanetTable));
+    table->count = janet_struct_length(st);
+    table->capacity = janet_struct_capacity(st);
+    table->deleted = 0;
+    table->proto = NULL;
+    table->data = array_allocate(sizeof(JanetKV), table->capacity);
+    if (!table->data) JANET_OUT_OF_MEMORY;
+    janet_gcpressure((size_t)table->capacity * sizeof(JanetKV));
+    memcpy(table->data, st, (size_t)table->capacity * sizeof(JanetKV));
     return table;
 }
 
@@ -257,27 +258,14 @@ JANET_CORE_FN(cfun_struct_to_table,
     janet_arity(argc, 1, 2);
     JanetStruct st = janet_getstruct(argv, 0);
     int recursive = argc > 1 && janet_truthy(argv[1]);
-    JanetTable *tab = NULL;
-    JanetStruct cursor = st;
-    JanetTable *tab_cursor = tab;
-    do {
-        if (tab) {
-            tab_cursor->proto = janet_table(janet_struct_length(cursor));
-            tab_cursor = tab_cursor->proto;
-        } else {
-            tab = janet_table(janet_struct_length(cursor));
-            tab_cursor = tab;
+    JanetTable *tab = janet_struct_to_table(st);
+    JanetTable *cursor = tab;
+    if (recursive) {
+        while ((st = janet_struct_proto(st))) {
+            cursor->proto = janet_struct_to_table(st);
+            cursor = cursor->proto;
         }
-        /* TODO - implement as memcpy since struct memory should be compatible
-         * with table memory */
-        for (int32_t i = 0; i < janet_struct_capacity(cursor); i++) {
-            const JanetKV *kv = cursor + i;
-            if (!janet_checktype(kv->key, JANET_NIL)) {
-                janet_table_put(tab_cursor, kv->key, kv->value);
-            }
-        }
-        cursor = janet_struct_proto(cursor);
-    } while (recursive && cursor);
+    }
     return janet_wrap_table(tab);
 }
 

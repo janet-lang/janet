@@ -380,7 +380,7 @@ JANET_CORE_FN(janet_core_tuple,
 JANET_CORE_FN(janet_core_array,
               "(array & xs)",
               "Creates and returns an array that contains values from `xs`.") {
-    JANET_COPY_COLLECTION(JanetArray, janet_array, janet_wrap_array, argv, argc);
+    return janet_wrap_array(janet_array_n(argv, argc));
 }
 
 JANET_CORE_FN(janet_core_slice,

@@ -101,11 +101,9 @@ void *janet_memalloc_empty(int32_t count) {
 }
 
 void janet_memempty(JanetKV *mem, int32_t count) {
-    int32_t i;
-    for (i = 0; i < count; i++) {
-        mem[i].key = janet_wrap_nil();
-        mem[i].value = janet_wrap_nil();
-    }
+    Janet nil = janet_wrap_nil();
+    for (int32_t i = 0; i < count; i++)
+        mem[i] = (JanetKV){nil, nil};
 }
 
 #ifdef JANET_NANBOX_64
