@@ -961,7 +961,7 @@ static void janet_chan_remove_stale(JanetQueue *fq) {
     if (count & (count - 1)) return;
     for (int32_t i = 0; i < count; i++) {
         JanetChannelPending pending;
-        janet_q_pop(fq, &pending, sizeof(pending));
+        if (janet_q_pop(fq, &pending, sizeof(pending))) break;
         if (pending.thread == &janet_vm && pending.sched_id != pending.fiber->sched_id) {
             janet_gcunroot(janet_wrap_fiber(pending.fiber));
         } else {
