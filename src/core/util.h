@@ -177,7 +177,7 @@ static inline DEST *NAME(DEST *dest, int32_t at, const T *src, int32_t start, \
         if (ds < 0) for (int64_t i = 0, j = end - at - 1; i < j; i += step, j -= step) { \
             T tmp = out[i]; out[i] = out[j]; out[j] = tmp; \
         } \
-        /* Read source before filling gaps (to avoid aliasing problem) */
+        /* Read source before filling gaps (to avoid aliasing problem) */ \
         if (step > 1) for (int64_t j = end - 1; j > dest->count; j -= step) \
             for (int64_t i = j - 1; i > j - step && i >= dest->count; i--) dest->data[i] = ZERO; \
     } \

@@ -4346,9 +4346,10 @@
     [name alias ret-type & body]
     (def real-ret-type (eval ret-type))
     (def meta (slice body 0 -2))
-    (def arg-pairs (partition 2 (last body)))
-    (def formal-args (map 0 arg-pairs))
-    (def type-args (map 1 arg-pairs))
+    (def args (last body))
+    (assert (even? (length args)) "expected argument-type pairs")
+    (def formal-args (array/blit @[] args 0 0 nil 1 2))
+    (def type-args (array/blit @[] args 0 0 nil -1 -2))
     (def computed-type-args (eval ~[,;type-args]))
     (if (dyn *flychecking*)
       (break ~(defn ,alias ,;meta [,;formal-args] nil)))
