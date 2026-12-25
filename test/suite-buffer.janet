@@ -100,8 +100,10 @@
 (assert (= "\x01\x02" (string (buffer/push-uint16 @"" :be 0x0102))) "buffer/push-uint16 big endian")
 (assert (= "\x02\x01" (string (buffer/push-uint16 @"" :le 0x0102))) "buffer/push-uint16 little endian")
 (assert (= "\xff\xff" (string (buffer/push-uint16 @"" :be 0xFFFF))) "buffer/push-uint16 max")
-(assert-error "too large" (buffer/push-uint16 @"" :be 0x1FFFF))
-(assert-error "too small" (buffer/push-uint16 @"" :be -0x1))
+(assert-error-value "too large" "bad slot #2, expected 16 bit unsigned integer, got 131071"
+  (buffer/push-uint16 @"" :be 0x1FFFF))
+(assert-error-value "too small" "bad slot #2, expected 16 bit unsigned integer, got -1"
+  (buffer/push-uint16 @"" :be -0x1))
 
 (assert (= "\x01\x02\x03\x04" (string (buffer/push-uint32 @"" :be 0x01020304))) "buffer/push-uint32 big endian")
 (assert (= "\x04\x03\x02\x01" (string (buffer/push-uint32 @"" :le 0x01020304))) "buffer/push-uint32 little endian")
