@@ -57,7 +57,9 @@
 (defmacro assert-error-value
   [msg errval & forms]
   (def e (gensym))
-  ~(as-macro ,assert (= ,errval (try (do ,;forms) ([,e] ,e))) ,msg))
+  ~(as-macro ,assert
+     (= [true ,errval] (try [false (do ,;forms)] ([,e] [true ,e])))
+     ,msg))
 
 (defn check-compile-error
   [form]
