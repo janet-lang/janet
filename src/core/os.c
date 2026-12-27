@@ -544,22 +544,13 @@ typedef struct {
 #endif
 } JanetProc;
 
-#ifdef JANET_EV
-
+static int proc_get_status(JanetProc *proc) {
 #ifdef JANET_WINDOWS
-
-static JanetEVGenericMessage janet_proc_wait_subr(JanetEVGenericMessage args) {
-    JanetProc *proc = (JanetProc *) args.argp;
     WaitForSingleObject(proc->pHandle, INFINITE);
     DWORD exitcode = 0;
     GetExitCodeProcess(proc->pHandle, &exitcode);
-    args.tag = (int32_t) exitcode;
-    return args;
-}
-
-#else /* windows check */
-
-static int proc_get_status(JanetProc *proc) {
+    return (int32_t) exitcode;
+#else
     /* Use POSIX shell semantics for interpreting signals */
     int status = 0;
     pid_t result;
@@ -577,7 +568,10 @@ static int proc_get_status(JanetProc *proc) {
         janet_panicf("Undefined status code for process termination, %d.", status);
     }
     return status;
+#endif
 }
+
+#ifdef JANET_EV
 
 /* Function that is called in separate thread to wait on a pid */
 static JanetEVGenericMessage janet_proc_wait_subr(JanetEVGenericMessage args) {
@@ -585,8 +579,6 @@ static JanetEVGenericMessage janet_proc_wait_subr(JanetEVGenericMessage args) {
     args.tag = proc_get_status(proc);
     return args;
 }
-
-#endif /* End windows check */
 
 /* Callback that is called in main thread when subroutine completes. */
 static void janet_proc_wait_cb(JanetEVGenericMessage args) {
@@ -669,17 +661,13 @@ os_proc_wait_impl(JanetProc *proc) {
 #else
     /* Non evented implementation */
     proc->flags |= JANET_PROC_WAITED;
-    int status = 0;
+    int status = proc_get_status(proc);
 #ifdef JANET_WINDOWS
-    WaitForSingleObject(proc->pHandle, INFINITE);
-    GetExitCodeProcess(proc->pHandle, &status);
     if (!(proc->flags & JANET_PROC_CLOSED)) {
         proc->flags |= JANET_PROC_CLOSED;
         CloseHandle(proc->pHandle);
         CloseHandle(proc->tHandle);
     }
-#else
-    waitpid(proc->pid, &status, 0);
 #endif
     proc->return_code = (int32_t) status;
     return janet_wrap_integer(proc->return_code);
