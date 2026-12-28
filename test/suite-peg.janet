@@ -508,6 +508,25 @@
 (assert (= nil (peg/match peg2 "1:a2:bb:5:cccccc")) "lenprefix 6")
 (assert (= nil (peg/match peg2 "1:a2:bb:7:cccccc")) "lenprefix 7")
 
+# lenprefix switches to normal capture mode to read its length pattern, but it
+# only put the previous mode back once that pattern had matched. A length
+# pattern that fails is ordinary control flow, so the rest of the enclosing
+# accumulation kept pushing onto the capture stack instead of the accumulation
+# buffer, and the accumulate came back empty.
+(assert (deep= @["abc"]
+               (peg/match ~(% (* (+ (lenprefix "x" "y") 0) '(any 1))) "abc"))
+        "lenprefix restores capture mode when the length pattern fails")
+
+# Same grammar without the failing lenprefix, for comparison.
+(assert (deep= @["abc"] (peg/match ~(% (* 0 '(any 1))) "abc"))
+        "accumulate without lenprefix")
+
+# An optional length prefixed field in front of an accumulated payload.
+(def opt-prefixed
+  (peg/compile ~(% (* (? (lenprefix (/ ':d ,scan-number) 1)) '(any 1)))))
+(assert (deep= @["ab"] (peg/match opt-prefixed "ab"))
+        "accumulate after an absent length prefix")
+
 # Issue #412
 # 677737d34
 (assert (peg/match '(* "a" (> -1 "a") "b") "abc")
