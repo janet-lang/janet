@@ -72,6 +72,7 @@ static const JanetInstructionDef janet_ops[] = {
     {"bor", JOP_BOR},
     {"bxor", JOP_BXOR},
     {"call", JOP_CALL},
+    {"callk", JOP_CALL_K},
     {"clo", JOP_CLOSURE},
     {"cmp", JOP_COMPARE},
     {"cncl", JOP_CANCEL},

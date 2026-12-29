@@ -211,4 +211,8 @@
 # Jump target overflow check
 (check-good-compile ~|(< ,;(seq [_ :range [0 11000]] 2)) "jump target overflow")
 
+(let [suspended (fiber/new (fn [] (signal :yield 42)))]
+  (assert (= 42 (resume suspended)) "yield in constant tail call")
+  (assert (= 9 (resume suspended 9)) "resume constant tail call"))
+
 (end-suite)

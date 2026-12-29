@@ -355,7 +355,7 @@ static Janet janet_method_invoke(Janet method, int32_t argc, Janet *argv) {
     }
 }
 
-/* Call a non function type from a JOP_CALL or JOP_TAILCALL instruction.
+/* Call a non function type from a call instruction.
  * Assumes that the arguments are on the fiber stack. */
 static Janet call_nonfn(JanetFiber *fiber, Janet callee) {
     int32_t argc = fiber->stacktop - fiber->stackstart;
@@ -499,7 +499,7 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
         &&label_JOP_NOT_EQUALS,
         &&label_JOP_NOT_EQUALS_IMMEDIATE,
         &&label_JOP_CANCEL,
-        &&label_unknown_op,
+        &&label_JOP_CALL_K,
         &&label_unknown_op,
         &&label_unknown_op,
         &&label_unknown_op,
@@ -707,7 +707,7 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
             vm_restore();
         }
         /* Check if we were at a tail call instruction. If so, do implicit return */
-        if ((*pc & 0xFF) == JOP_TAILCALL) {
+        if ((*pc & 0x7F) == JOP_TAILCALL) {
             /* Tail call resume */
             int entrance_frame = janet_stack_frame(stack)->flags & JANET_STACKFRAME_ENTRANCE;
             janet_fiber_popframe(fiber);
@@ -1115,6 +1115,11 @@ do_return: {
     }
     stack = fiber->data + fiber->frame;
     vm_checkgc_pcnext();
+
+    VM_OP(JOP_CALL_K)
+    tail = 0;
+    callee = func->def->constants[E];
+    goto invoke;
 
     VM_OP(JOP_TAILCALL)
     tail = 1;

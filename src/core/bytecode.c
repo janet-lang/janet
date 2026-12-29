@@ -106,7 +106,8 @@ const enum JanetInstructionType janet_instructions[JOP_INSTRUCTION_COUNT] = {
     JINT_SSS, /* JOP_NEXT */
     JINT_SSS, /* JOP_NOT_EQUALS, */
     JINT_SSI, /* JOP_NOT_EQUALS_IMMEDIATE, */
-    JINT_SSS /* JOP_CANCEL, */
+    JINT_SSS, /* JOP_CANCEL */
+    JINT_SC /* JOP_CALL_K */
 };
 
 /* Keep track of how large corelib is. Useful
@@ -595,6 +596,7 @@ void janet_bytecode_local_value_numbering(JanetFuncDef *def, BytecodeBB *blocks,
                 case JOP_LOAD_UPVALUE:
                 case JOP_LOAD_SELF:
                 case JOP_LOAD_CONSTANT:
+                case JOP_CALL_K:
                     ctx.value_numbers[A] = nextv++;
                     continue;
 
@@ -946,6 +948,10 @@ void janet_bytecode_remove_unused_closures(JanetFuncDef *def) {
     janet_free(bitset);
 }
 
+static int uses_constant(uint32_t instr) {
+    return janet_instructions[instr & 0x7F] == JINT_SC;
+}
+
 /* Remove unused constants from the constant buffer */
 void janet_bytecode_remove_unused_constants(JanetFuncDef *def) {
     if (def->constants_length < 1) return;
@@ -965,14 +971,7 @@ void janet_bytecode_remove_unused_constants(JanetFuncDef *def) {
     }
 
     for (int32_t pc = 0; pc < def->bytecode_length; pc++) {
-        uint32_t E = code[pc] >> 16;
-        switch (code[pc] & 0x7F) {
-            default:
-                continue;
-            case JOP_LOAD_CONSTANT:
-                bs_set_bit(bitset, E);
-                continue;
-        }
+        if (uses_constant(code[pc])) bs_set_bit(bitset, code[pc] >> 16);
     }
 
     /* Check if we need to compress constants */
@@ -997,13 +996,9 @@ void janet_bytecode_remove_unused_constants(JanetFuncDef *def) {
         }
         def->constants_length = j;
         for (int32_t pc = 0; pc < def->bytecode_length; pc++) {
-            uint32_t E = code[pc] >> 16;
-            switch (code[pc] & 0x7F) {
-                default:
-                    continue;
-                case JOP_LOAD_CONSTANT:
-                    code[pc] = (code[pc] & 0xFFFF) | (constant_remaps[E] << 16);
-                    continue;
+            if (uses_constant(code[pc])) {
+                uint32_t E = code[pc] >> 16;
+                code[pc] = (code[pc] & 0xFFFF) | (constant_remaps[E] << 16);
             }
         }
         janet_free(constant_remaps);
@@ -1238,6 +1233,7 @@ static void janet_bytecode_movopt_basic_block(JanetFuncDef *def, BytecodeBB bb, 
                 ins[2] = Ic;
                 break;
             /* Write A */
+            case JOP_CALL_K:
             case JOP_MAKE_ARRAY:
             case JOP_MAKE_BUFFER:
             case JOP_MAKE_STRING:
