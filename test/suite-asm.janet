@@ -97,16 +97,18 @@
               (asm '{:arity 1 :namedargs 0 :bytecode [(ret 0)]} :o))
 
 (let [f (asm ~{:arity 1 :constants [nil ,type ,string]
-               :bytecode [(push 0) (callk 1 1) (push 1) (callk 1 2) (ret 1)]} :o)]
+               :bytecode [(push 0) (callk 1 1) (push 1) (tcallk 2)]} :o)]
   (assert (= "tuple" (f [])) "remap constant callees")
   (assert (= "array" ((asm (disasm f)) @[])) "round-trip constant callees"))
 (assert-error "missing callk constant" (asm '{:bytecode [(callk 0 0) (ret 0)]}))
+(assert-error "missing tcallk constant" (asm '{:bytecode [(tcallk 0)]}))
 
 (let [ops (fn [callee] (map first (disasm callee :bytecode)))
       push (fn [a x] (array/push a x) a)
       tail (fn [a x] (array/push a x))]
   (assert (index-of 'callk (ops push)) "constant call")
-  (assert (index-of 'tcall (ops tail)) "tail call")
+  (assert (index-of 'tcallk (ops tail)) "constant tail call")
+  (assert (index-of 'tcall (ops (fn [callee x] (callee x)))) "dynamic tail call")
   (assert (deep= @[1 2] (tail (push @[] 1) 2)) "unused call result retains side effects"))
 
 (end-suite)

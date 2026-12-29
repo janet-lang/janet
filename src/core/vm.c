@@ -500,7 +500,7 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
         &&label_JOP_NOT_EQUALS_IMMEDIATE,
         &&label_JOP_CANCEL,
         &&label_JOP_CALL_K,
-        &&label_unknown_op,
+        &&label_JOP_TAILCALL_K,
         &&label_unknown_op,
         &&label_unknown_op,
         &&label_unknown_op,
@@ -707,7 +707,7 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
             vm_restore();
         }
         /* Check if we were at a tail call instruction. If so, do implicit return */
-        if ((*pc & 0x7F) == JOP_TAILCALL) {
+        if ((*pc & 0x7F) == JOP_TAILCALL || (*pc & 0x7F) == JOP_TAILCALL_K) {
             /* Tail call resume */
             int entrance_frame = janet_stack_frame(stack)->flags & JANET_STACKFRAME_ENTRANCE;
             janet_fiber_popframe(fiber);
@@ -1121,6 +1121,11 @@ do_return: {
     callee = func->def->constants[E];
     goto invoke;
 
+    VM_OP(JOP_TAILCALL_K)
+    tail = 1;
+    callee = func->def->constants[E];
+    goto invoke;
+
     VM_OP(JOP_TAILCALL)
     tail = 1;
     callee = stack[D];
@@ -1393,6 +1398,7 @@ JanetSignal janet_step(JanetFiber *fiber, Janet in, Janet *out) {
         case JOP_RETURN:
         case JOP_ERROR:
         case JOP_TAILCALL:
+        case JOP_TAILCALL_K:
             break;
         case JOP_JUMP:
             nexta = pc + DS;

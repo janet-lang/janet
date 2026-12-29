@@ -107,7 +107,8 @@ const enum JanetInstructionType janet_instructions[JOP_INSTRUCTION_COUNT] = {
     JINT_SSS, /* JOP_NOT_EQUALS, */
     JINT_SSI, /* JOP_NOT_EQUALS_IMMEDIATE, */
     JINT_SSS, /* JOP_CANCEL */
-    JINT_SC /* JOP_CALL_K */
+    JINT_SC, /* JOP_CALL_K */
+    JINT_C /* JOP_TAILCALL_K */
 };
 
 /* Keep track of how large corelib is. Useful
@@ -147,6 +148,7 @@ static uint32_t *janet_bytecode_leader_bitmap(JanetFuncDef *def) {
             case JOP_RETURN_NIL:
             case JOP_RETURN:
             case JOP_ERROR:
+            case JOP_TAILCALL_K:
             case JOP_TAILCALL:
                 did_jump = 1;
                 continue;
@@ -219,6 +221,7 @@ static BytecodeBB *janet_bytecode_basic_blocks(JanetFuncDef *def, int32_t *n_blo
             case JOP_ERROR:
             case JOP_RETURN:
             case JOP_RETURN_NIL:
+            case JOP_TAILCALL_K:
             case JOP_TAILCALL:
                 continue;
             case JOP_JUMP_IF:
@@ -575,6 +578,7 @@ void janet_bytecode_local_value_numbering(JanetFuncDef *def, BytecodeBB *blocks,
                 }
 
                 /* Skips */
+                case JOP_TAILCALL_K:
                 case JOP_RETURN_NIL:
                 case JOP_NOOP:
                 case JOP_JUMP:
@@ -844,6 +848,7 @@ void janet_bytecode_dead_code(JanetFuncDef *def) {
                 case JOP_RETURN_NIL:
                 case JOP_RETURN:
                 case JOP_ERROR:
+                case JOP_TAILCALL_K:
                 case JOP_TAILCALL:
                     pc = len;
                     continue;
@@ -949,7 +954,8 @@ void janet_bytecode_remove_unused_closures(JanetFuncDef *def) {
 }
 
 static int uses_constant(uint32_t instr) {
-    return janet_instructions[instr & 0x7F] == JINT_SC;
+    enum JanetInstructionType type = janet_instructions[instr & 0x7F];
+    return type == JINT_SC || type == JINT_C;
 }
 
 /* Remove unused constants from the constant buffer */
@@ -1184,6 +1190,7 @@ static void janet_bytecode_movopt_basic_block(JanetFuncDef *def, BytecodeBB bb, 
             case JOP_JUMP:
             case JOP_NOOP:
             case JOP_RETURN_NIL:
+            case JOP_TAILCALL_K:
                 continue;
 
             /* Side effects, don't remove */
@@ -1464,6 +1471,7 @@ void janet_bytecode_compact_slots(JanetFuncDef *def) {
         switch (itype) {
             case JINT_0:
             case JINT_L:
+            case JINT_C:
                 continue;
             case JINT_S:
                 nslots = 1;
@@ -1511,6 +1519,7 @@ void janet_bytecode_compact_slots(JanetFuncDef *def) {
         switch (itype) {
             case JINT_0:
             case JINT_L:
+            case JINT_C:
                 continue;
             case JINT_S:
                 code[pc] = (code[pc] & 0xFFU) | (slots[0] << 8);
@@ -1597,7 +1606,10 @@ uint32_t *janet_bytecode_inline_chunk(JanetFuncDef *idef,
                 newi += slot_delta << 8;
                 break;
             case JINT_SC:
-                newi += slot_delta << 8 | (const_delta << 16);
+                newi += slot_delta << 8;
+                /* fallthrough */
+            case JINT_C:
+                newi += const_delta << 16;
                 break;
             case JINT_SS:
             case JINT_SSI:
@@ -1630,6 +1642,9 @@ uint32_t *janet_bytecode_inline_chunk(JanetFuncDef *idef,
             case JOP_TAILCALL:
                 janet_assert((newi >> 8) < 0x10000U, "callee too big");
                 newi = JOP_CALL | ((newi >> 8) << 16);
+                break;
+            case JOP_TAILCALL_K:
+                newi = JOP_CALL_K | (newi & 0xFFFF0000u);
                 break;
         }
         janet_v_push(code, newi | ((uint32_t) dest_slot << 8));
@@ -1807,11 +1822,12 @@ int janet_verify(JanetFuncDef *def) {
                 if ((int32_t)(instr >> 16) >= def->defs_length) return 6;
                 continue;
             }
-            case JINT_SC: {
+            case JINT_SC:
                 if ((int32_t)((instr >> 8) & 0xFF) >= sc) return 4;
+                /* fallthrough */
+            case JINT_C:
                 if ((int32_t)(instr >> 16) >= def->constants_length) return 7;
                 continue;
-            }
             case JINT_SES: {
                 /* How can we check the last slot index? We need info parent funcdefs. Resort
                  * to runtime checks for now. Maybe invalid upvalue references could be defaulted
@@ -1836,6 +1852,7 @@ int janet_verify(JanetFuncDef *def) {
             case JOP_RETURN_NIL:
             case JOP_JUMP:
             case JOP_ERROR:
+            case JOP_TAILCALL_K:
             case JOP_TAILCALL:
                 break;
         }
