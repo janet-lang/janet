@@ -128,8 +128,14 @@ int janet_dobytes(JanetTable *env, const uint8_t *bytes, int32_t len, const char
         janet_loop();
         if (fiber) {
             janet_gcunroot(janet_wrap_fiber(fiber));
-            if (!errflags)
+            if (!errflags) {
+                /* The fiber may have failed after suspending on the event loop */
+                JanetFiberStatus status = janet_fiber_status(fiber);
+                if (status != JANET_STATUS_DEAD && status != (JanetFiberStatus) JANET_SIGNAL_EVENT) {
+                    errflags |= JANET_DO_ERROR_RUNTIME;
+                }
                 ret = fiber->last_value;
+            }
         }
     }
 #endif
