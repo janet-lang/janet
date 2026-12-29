@@ -98,6 +98,9 @@ struct JanetVM {
     /* Cache the core environment */
     JanetTable *core_env;
 
+    /* Interned type names, indexed by JanetType */
+    Janet type_keywords[JANET_COUNT_TYPES];
+
     /* How many VM stacks have been entered */
     int stackn;
 

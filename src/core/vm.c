@@ -1787,6 +1787,11 @@ int janet_init(void) {
     janet_vm.registry_count = 0;
     janet_vm.registry_dirty = 0;
 
+    for (int i = 0; i < JANET_COUNT_TYPES; i++) {
+        janet_vm.type_keywords[i] = janet_ckeywordv(janet_type_names[i]);
+        janet_gcroot(janet_vm.type_keywords[i]);
+    }
+
     /* Initialize abstract registry */
     janet_vm.abstract_registry = janet_table(0);
     janet_gcroot(janet_wrap_table(janet_vm.abstract_registry));

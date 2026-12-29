@@ -574,7 +574,7 @@ JANET_CORE_FN(janet_core_type,
     if (t == JANET_ABSTRACT) {
         return janet_ckeywordv(janet_abstract_type(janet_unwrap_abstract(argv[0]))->name);
     } else {
-        return janet_ckeywordv(janet_type_names[t]);
+        return janet_vm.type_keywords[t];
     }
 }
 
