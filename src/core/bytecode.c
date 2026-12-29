@@ -1614,48 +1614,35 @@ uint32_t *janet_bytecode_inline_chunk(JanetFuncDef *idef,
         }
         if (is_tail) {
             janet_v_push(code, newi);
-        } else {
-            /* Account for new locations for jump targets */
-            janet_v_push(remap, janet_v_count(code));
-            /* Replace returns with move and jump to end of the block
-             * Also fix tail calls that are no longer in tail position. */
-            switch (icode[pc] & 0x7F) {
-                default:
-                    janet_v_push(code, newi);
-                    break;
-                case JOP_RETURN: {
-                    uint32_t retreg = newi >> 8;
-                    janet_assert(retreg < 0x10000U, "retreg too big");
-                    janet_v_push(code, JOP_MOVE_NEAR | (dest_slot << 8) | (retreg << 16));
-                    if (pc < idef->bytecode_length - 1) {
-                        /* Last instruction doesn't need a jump. Jump-
-                         * threading would take care of this, but why not
-                         * generate better code earlier? */
-                        janet_v_push(jump_pcs, janet_v_count(code));
-                        janet_v_push(code, JOP_JUMP);
-                    }
-                }
+            continue;
+        }
+        /* Account for new locations for jump targets */
+        janet_v_push(remap, janet_v_count(code));
+        /* Replace returns with move and jump to end of the block
+         * Also fix tail calls that are no longer in tail position. */
+        switch (newi & 0x7F) {
+            default:
+                janet_v_push(code, newi);
+                continue;
+            case JOP_RETURN:
+                janet_assert((newi >> 8) < 0x10000U, "retreg too big");
+                newi = JOP_MOVE_NEAR | ((newi >> 8) << 16);
                 break;
-                case JOP_RETURN_NIL: {
-                    janet_v_push(code, JOP_LOAD_NIL | (dest_slot << 8));
-                    if (pc < idef->bytecode_length - 1) { /* Ditto */
-                        janet_v_push(jump_pcs, janet_v_count(code));
-                        janet_v_push(code, JOP_JUMP);
-                    }
-                }
+            case JOP_RETURN_NIL:
+                newi = JOP_LOAD_NIL;
                 break;
-                case JOP_TAILCALL: {
-                    /* Convert to a normal call and jump */
-                    uint32_t callee = newi >> 8;
-                    janet_assert(callee < 0x10000U, "callee too big");
-                    janet_v_push(code, JOP_CALL | (dest_slot << 8) | (callee << 16));
-                    if (pc < idef->bytecode_length - 1) { /* Ditto */
-                        janet_v_push(jump_pcs, janet_v_count(code));
-                        janet_v_push(code, JOP_JUMP);
-                    }
-                }
+            case JOP_TAILCALL:
+                janet_assert((newi >> 8) < 0x10000U, "callee too big");
+                newi = JOP_CALL | ((newi >> 8) << 16);
                 break;
-            }
+        }
+        janet_v_push(code, newi | ((uint32_t) dest_slot << 8));
+        if (pc < idef->bytecode_length - 1) {
+            /* Last instruction doesn't need a jump. Jump-
+             * threading would take care of this, but why not
+             * generate better code earlier? */
+            janet_v_push(jump_pcs, janet_v_count(code));
+            janet_v_push(code, JOP_JUMP);
         }
     }
     if (!is_tail) {
