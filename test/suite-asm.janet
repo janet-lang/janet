@@ -96,5 +96,7 @@
 (assert-error "namedargs with no room for tuple slot"
               (asm '{:arity 1 :namedargs 0 :bytecode [(ret 0)]} :o))
 
+(assert (deep= @[false true true false] (map (asm '{:arity 1 :bytecode [(ttest 0 [:tuple :array]) (ret 0)]}) [1 [] @[] {}])) "ttest")
+
 (end-suite)
 

@@ -141,7 +141,8 @@ static const JanetInstructionDef janet_ops[] = {
     {"sub", JOP_SUBTRACT},
     {"subim", JOP_SUBTRACT_IMMEDIATE},
     {"tcall", JOP_TAILCALL},
-    {"tchck", JOP_TYPECHECK}
+    {"tchck", JOP_TYPECHECK},
+    {"ttest", JOP_TYPE_TEST}
 };
 
 /* Typename aliases for tchck instruction */

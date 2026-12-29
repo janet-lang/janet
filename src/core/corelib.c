@@ -344,13 +344,6 @@ BYTE_CONSTRUCTOR(keyword, JANET_KEYWORD)
 BYTE_CONSTRUCTOR(buffer, JANET_BUFFER)
 #undef BYTE_CONSTRUCTOR
 
-JANET_CORE_FN(janet_core_is_abstract,
-              "(abstract? x)",
-              "Check if x is an abstract type.") {
-    janet_fixarity(argc, 1);
-    return janet_wrap_boolean(janet_checktype(argv[0], JANET_ABSTRACT));
-}
-
 JANET_CORE_FN(janet_core_scannumber,
               "(scan-number str &opt base)",
               "Parse a number from a byte sequence and return that number, either an integer "
@@ -651,34 +644,6 @@ JANET_CORE_FN(janet_core_check_nat,
     janet_fixarity(argc, 1);
     if (!janet_checkint(argv[0])) return janet_wrap_false();
     return janet_wrap_boolean(janet_unwrap_integer(argv[0]) >= 0);
-}
-
-JANET_CORE_FN(janet_core_is_bytes,
-              "(bytes? x)",
-              "Check if x is a string, symbol, keyword, or buffer.") {
-    janet_fixarity(argc, 1);
-    return janet_wrap_boolean(janet_checktypes(argv[0], JANET_TFLAG_BYTES));
-}
-
-JANET_CORE_FN(janet_core_is_indexed,
-              "(indexed? x)",
-              "Check if x is an array or tuple.") {
-    janet_fixarity(argc, 1);
-    return janet_wrap_boolean(janet_checktypes(argv[0], JANET_TFLAG_INDEXED));
-}
-
-JANET_CORE_FN(janet_core_is_dictionary,
-              "(dictionary? x)",
-              "Check if x is a table or struct.") {
-    janet_fixarity(argc, 1);
-    return janet_wrap_boolean(janet_checktypes(argv[0], JANET_TFLAG_DICTIONARY));
-}
-
-JANET_CORE_FN(janet_core_is_lengthable,
-              "(lengthable? x)",
-              "Check if x is a bytes, indexed, or dictionary.") {
-    janet_fixarity(argc, 1);
-    return janet_wrap_boolean(janet_checktypes(argv[0], JANET_TFLAG_LENGTHABLE));
 }
 
 JANET_CORE_FN(janet_core_signal,
@@ -1078,7 +1043,6 @@ static void janet_load_libs(JanetTable *env) {
         JANET_CORE_REG("symbol", janet_core_symbol),
         JANET_CORE_REG("keyword", janet_core_keyword),
         JANET_CORE_REG("buffer", janet_core_buffer),
-        JANET_CORE_REG("abstract?", janet_core_is_abstract),
         JANET_CORE_REG("table", janet_core_table),
         JANET_CORE_REG("array", janet_core_array),
         JANET_CORE_REG("scan-number", janet_core_scannumber),
@@ -1098,10 +1062,6 @@ static void janet_load_libs(JanetTable *env) {
         JANET_CORE_REG("module/expand-path", janet_core_expand_path),
         JANET_CORE_REG("int?", janet_core_check_int),
         JANET_CORE_REG("nat?", janet_core_check_nat),
-        JANET_CORE_REG("bytes?", janet_core_is_bytes),
-        JANET_CORE_REG("indexed?", janet_core_is_indexed),
-        JANET_CORE_REG("dictionary?", janet_core_is_dictionary),
-        JANET_CORE_REG("lengthable?", janet_core_is_lengthable),
         JANET_CORE_REG("slice", janet_core_slice),
         JANET_CORE_REG("range", janet_core_range),
         JANET_CORE_REG("signal", janet_core_signal),
@@ -1152,6 +1112,30 @@ static void janet_load_libs(JanetTable *env) {
 
 JanetTable *janet_core_env(JanetTable *replacements) {
     JanetTable *env = (NULL != replacements) ? replacements : janet_table(0);
+#define TYPE_PREDICATE(NAME, FLAG, DESC) \
+    janet_quick_asm(env, JANET_FUN_TYPE_TEST, #NAME "?", 1, 1, 1, 1, \
+                    (const uint32_t[]) {SI(JOP_TYPE_TEST, 0, JANET_TFLAG_##FLAG), JOP_RETURN}, 2 * sizeof(uint32_t), \
+                    JDOC("(" #NAME "? x)\n\nCheck if x is " DESC "."))
+    TYPE_PREDICATE(number, NUMBER, "a number");
+    TYPE_PREDICATE(nil, NIL, "nil");
+    TYPE_PREDICATE(boolean, BOOLEAN, "a boolean");
+    TYPE_PREDICATE(fiber, FIBER, "a fiber");
+    TYPE_PREDICATE(string, STRING, "a string");
+    TYPE_PREDICATE(symbol, SYMBOL, "a symbol");
+    TYPE_PREDICATE(keyword, KEYWORD, "a keyword");
+    TYPE_PREDICATE(array, ARRAY, "an array");
+    TYPE_PREDICATE(tuple, TUPLE, "a tuple");
+    TYPE_PREDICATE(table, TABLE, "a table");
+    TYPE_PREDICATE(struct, STRUCT, "a struct");
+    TYPE_PREDICATE(buffer, BUFFER, "a buffer");
+    TYPE_PREDICATE(function, FUNCTION, "a function (not a cfunction)");
+    TYPE_PREDICATE(cfunction, CFUNCTION, "a cfunction");
+    TYPE_PREDICATE(abstract, ABSTRACT, "an abstract type");
+    TYPE_PREDICATE(bytes, BYTES, "a string, symbol, keyword, or buffer");
+    TYPE_PREDICATE(indexed, INDEXED, "an array or tuple");
+    TYPE_PREDICATE(dictionary, DICTIONARY, "a table or struct");
+    TYPE_PREDICATE(lengthable, LENGTHABLE, "a bytes, indexed, or dictionary");
+#undef TYPE_PREDICATE
     janet_quick_asm(env, JANET_FUN_CMP,
                     "cmp", 2, 2, 2, 2, cmp_asm, sizeof(cmp_asm),
                     JDOC("(cmp x y)\n\n"

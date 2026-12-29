@@ -106,7 +106,8 @@ const enum JanetInstructionType janet_instructions[JOP_INSTRUCTION_COUNT] = {
     JINT_SSS, /* JOP_NEXT */
     JINT_SSS, /* JOP_NOT_EQUALS, */
     JINT_SSI, /* JOP_NOT_EQUALS_IMMEDIATE, */
-    JINT_SSS /* JOP_CANCEL, */
+    JINT_SSS, /* JOP_CANCEL, */
+    JINT_ST /* JOP_TYPE_TEST, */
 };
 
 /* Keep track of how large corelib is. Useful
@@ -341,7 +342,7 @@ static VN vn_check_key(VNContext *ctx, double key) {
             /* Look for a matching slot */
             for (int32_t i = 0; i < ctx->def->slotcount; i++) {
                 if (ctx->value_numbers[i] == ret.value_number) {
-                    ret.value_number = ctx->value_numbers[i];
+                    ret.slot = (uint16_t) i;
                     return ret;
                 }
             }
@@ -595,6 +596,7 @@ void janet_bytecode_local_value_numbering(JanetFuncDef *def, BytecodeBB *blocks,
                 case JOP_LOAD_UPVALUE:
                 case JOP_LOAD_SELF:
                 case JOP_LOAD_CONSTANT:
+                case JOP_TYPE_TEST:
                     ctx.value_numbers[A] = nextv++;
                     continue;
 
@@ -1296,6 +1298,12 @@ static void janet_bytecode_movopt_basic_block(JanetFuncDef *def, BytecodeBB bb, 
             case JOP_LOAD_FALSE:
             case JOP_LOAD_SELF:
                 out = Id;
+                break;
+
+            case JOP_TYPE_TEST:
+                out = Ia;
+                nins = 1;
+                ins[0] = Ia;
                 break;
 
             /* Moves and similar */

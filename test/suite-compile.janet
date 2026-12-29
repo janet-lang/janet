@@ -214,9 +214,12 @@
 # More than 255 slots
 (let [syms (seq [i :range [0 225]] (symbol "v" i))
       func (eval ~(fn [x]
-                 ,;(seq [[i s] :pairs syms] ~(def ,s (+ x ,i)))
-                 (def t [x x])
-                 [t ,;syms]))]
+                    ,;(seq [[i s] :pairs syms] ~(def ,s (+ x ,i)))
+                    (def t [x x])
+                    [t ,;syms]))]
   (assert (deep= (func 0) [[0 0] ;(range 225)]) "make tuple in slot over 255"))
+
+# Lest optimizer reuse overwritten slot
+(assert (deep= [3 3] ((fn [x y] (var a 0) (set a (+ x y)) (def b a) (set a 9) (set a (+ x y)) [a b]) 1 2)) "set back to an earlier value")
 
 (end-suite)

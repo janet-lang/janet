@@ -499,7 +499,7 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
         &&label_JOP_NOT_EQUALS,
         &&label_JOP_NOT_EQUALS_IMMEDIATE,
         &&label_JOP_CANCEL,
-        &&label_unknown_op,
+        &&label_JOP_TYPE_TEST,
         &&label_unknown_op,
         &&label_unknown_op,
         &&label_unknown_op,
@@ -740,6 +740,10 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
 
     VM_OP(JOP_TYPECHECK)
     vm_assert_types(stack[A], E);
+    vm_pcnext();
+
+    VM_OP(JOP_TYPE_TEST)
+    stack[A] = janet_wrap_boolean(janet_checktypes(stack[A], E));
     vm_pcnext();
 
     VM_OP(JOP_RETURN) {
