@@ -112,9 +112,9 @@
 (assert (deep= (array/blit @[] [1 2 3] nil nil nil 2) @[1 nil 2 nil 3]) "array/blit dest-step")
 (assert (deep= (array/blit @[] [1 2 3 4 5] nil nil nil 1 -2) @[5 3 1]) "array/blit negative src-step")
 (assert (deep= (array/blit @[9 9 9 9] [1 2] 1 nil nil -2) @[9 2 9 1]) "array/blit negative dest-step")
-(let [a @[1 2 3 4 5 6]]
-  (assert (deep= (array/blit a a nil nil nil 1 2) @[1 3 5 4 5 6]) "array/blit compacts in place")
-  (assert (deep= (array/blit a a nil nil nil -1 1) @[6 5 4 5 3 1]) "array/blit reverses in place"))
+(let [aa @[1 2 3 4 5 6]]
+  (assert (deep= (array/blit aa aa nil nil nil 1 2) @[1 3 5 4 5 6]) "array/blit compacts in place")
+  (assert (deep= (array/blit aa aa nil nil nil -1 1) @[6 5 4 5 3 1]) "array/blit reverses in place"))
 (assert (deep= (array/blit @[] [1 2 3 4 5 6] 0 0 6 1 -2) @[6 4 2]) "array/blit uneven reverse stride")
 (assert (deep= (array/blit @[9] [1 2 3] -1 -4 -1 2 2) @[9 1 nil 3]) "array/blit append with gaps")
 (assert (deep= (array/blit @[9] [1 2] 0 2 1 -2 -1) @[9]) "array/blit empty range")

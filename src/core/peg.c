@@ -1833,9 +1833,9 @@ static void *peg_unmarshal(JanetMarshalContext *ctx) {
                 i += 2;
                 break;
             case RULE_READINT:
-                /* [ width | (endianness << 5) | (signedness << 6), tag ] */
+                /* [ width | (endianness << 4) | (signedness << 5), tag ] */
                 OVERFLOW_CHECK(3);
-                if (rule[1] > JANET_MAX_READINT_WIDTH) goto bad;
+                if ((rule[1] & 0xF) > JANET_MAX_READINT_WIDTH) goto bad;
                 i += 3;
                 break;
             case RULE_NTH:

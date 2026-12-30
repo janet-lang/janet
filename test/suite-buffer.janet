@@ -45,8 +45,8 @@
 
 (assert (deep= (buffer/blit @"" "abc" nil nil nil -2) @"c\0b\0a") "buffer/blit negative dest-step")
 (assert (deep= (buffer/blit @"xyz" :abc 1 nil nil -2 -1) @"xazb\0c") "buffer/blit both steps negative")
-(let [b @"abcdef"]
-  (assert (deep= (buffer/blit b b nil nil nil -1 1) @"fedcba") "buffer/blit reverses in place"))
+(let [bb @"abcdef"]
+  (assert (deep= (buffer/blit bb bb nil nil nil -1 1) @"fedcba") "buffer/blit reverses in place"))
 (assert (deep= (buffer/blit @"" "abcdef" 0 0 6 1 -2) @"fdb") "buffer/blit uneven reverse stride")
 (assert (deep= (buffer/blit @"" "abc" 0 0 3 2147483647 -2147483648) @"c") "buffer/blit extreme steps")
 (let [dst (buffer "abcd")]

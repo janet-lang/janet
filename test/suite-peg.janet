@@ -270,6 +270,10 @@
 (marshpeg 1)
 (marshpeg 0)
 (marshpeg -1)
+(marshpeg '(int 2))
+(marshpeg '(uint 2))
+(marshpeg '(int-be 2))
+(marshpeg '(uint-be 2))
 (marshpeg '(drop 1))
 (marshpeg '(accumulate 1))
 
