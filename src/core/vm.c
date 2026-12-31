@@ -355,7 +355,7 @@ static Janet janet_method_invoke(Janet method, int32_t argc, Janet *argv) {
     }
 }
 
-/* Call a non function type from a JOP_CALL or JOP_TAILCALL instruction.
+/* Call a non function type from a call instruction.
  * Assumes that the arguments are on the fiber stack. */
 static Janet call_nonfn(JanetFiber *fiber, Janet callee) {
     int32_t argc = fiber->stacktop - fiber->stackstart;
@@ -499,8 +499,8 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
         &&label_JOP_NOT_EQUALS,
         &&label_JOP_NOT_EQUALS_IMMEDIATE,
         &&label_JOP_CANCEL,
-        &&label_unknown_op,
-        &&label_unknown_op,
+        &&label_JOP_CALL_K,
+        &&label_JOP_TAILCALL_K,
         &&label_unknown_op,
         &&label_unknown_op,
         &&label_unknown_op,
@@ -684,6 +684,8 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
     register Janet *stack;
     register uint32_t *pc;
     register JanetFunction *func;
+    Janet callee, retval;
+    int tail;
 
     /* NOTE: Flag smuggling! We "smuggle" the fiber sigal in the gc.flags field instead of the usual flags field */
     if (fiber->flags & JANET_FIBER_RESUME_SIGNAL) {
@@ -705,7 +707,7 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
             vm_restore();
         }
         /* Check if we were at a tail call instruction. If so, do implicit return */
-        if ((*pc & 0xFF) == JOP_TAILCALL) {
+        if ((*pc & 0x7F) == JOP_TAILCALL || (*pc & 0x7F) == JOP_TAILCALL_K) {
             /* Tail call resume */
             int entrance_frame = janet_stack_frame(stack)->flags & JANET_STACKFRAME_ENTRANCE;
             janet_fiber_popframe(fiber);
@@ -742,19 +744,14 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
     vm_assert_types(stack[A], E);
     vm_pcnext();
 
-    VM_OP(JOP_RETURN) {
-        Janet retval = stack[D];
-        int entrance_frame = janet_stack_frame(stack)->flags & JANET_STACKFRAME_ENTRANCE;
-        janet_fiber_popframe(fiber);
-        if (entrance_frame) vm_return_no_restore(JANET_SIGNAL_OK, retval);
-        vm_restore();
-        stack[A] = retval;
-        vm_checkgc_pcnext();
-    }
+    VM_OP(JOP_RETURN_NIL)
+    retval = janet_wrap_nil();
+    goto do_return;
 
-    VM_OP(JOP_RETURN_NIL) {
-        Janet retval = janet_wrap_nil();
-        int entrance_frame = janet_stack_frame(stack)->flags & JANET_STACKFRAME_ENTRANCE;
+    VM_OP(JOP_RETURN)
+    retval = stack[D];
+do_return: {
+        int entrance_frame = janet_fiber_frame(fiber)->flags & JANET_STACKFRAME_ENTRANCE;
         janet_fiber_popframe(fiber);
         if (entrance_frame) vm_return_no_restore(JANET_SIGNAL_OK, retval);
         vm_restore();
@@ -1119,90 +1116,58 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
     stack = fiber->data + fiber->frame;
     vm_checkgc_pcnext();
 
-    VM_OP(JOP_CALL) {
-        vm_maybe_auto_suspend(1);
-        Janet callee = stack[E];
-        if (fiber->stacktop > fiber->maxstack) {
-            vm_throw("stack overflow");
-        }
-        if (janet_checktype(callee, JANET_KEYWORD)) {
-            vm_commit();
-            callee = resolve_method(callee, fiber);
-        }
-        if (janet_checktype(callee, JANET_FUNCTION)) {
-            func = janet_unwrap_function(callee);
-            if (func->gc.flags & JANET_FUNCFLAG_TRACE) {
-                vm_do_trace(func, fiber->stacktop - fiber->stackstart, fiber->data + fiber->stackstart);
-            }
-            vm_commit();
-            if (janet_fiber_funcframe(fiber, func)) {
-                int32_t n = fiber->stacktop - fiber->stackstart;
-                janet_panicf("%v called with %d argument%s, expected %d",
-                             callee, n, n == 1 ? "" : "s", func->def->arity);
-            }
-            stack = fiber->data + fiber->frame;
-            pc = func->def->bytecode;
-            vm_checkgc_next();
-        } else if (janet_checktype(callee, JANET_CFUNCTION)) {
-            vm_commit();
-            int32_t argc = fiber->stacktop - fiber->stackstart;
-            janet_fiber_cframe(fiber, janet_unwrap_cfunction(callee));
-            Janet ret = janet_unwrap_cfunction(callee)(argc, fiber->data + fiber->frame);
-            janet_fiber_popframe(fiber);
-            stack = fiber->data + fiber->frame;
-            stack[A] = ret;
-            vm_checkgc_pcnext();
-        } else {
-            vm_commit();
-            stack[A] = call_nonfn(fiber, callee);
-            vm_pcnext();
-        }
-    }
+    VM_OP(JOP_CALL_K)
+    tail = 0;
+    callee = func->def->constants[E];
+    goto invoke;
 
-    VM_OP(JOP_TAILCALL) {
+    VM_OP(JOP_TAILCALL_K)
+    tail = 1;
+    callee = func->def->constants[E];
+    goto invoke;
+
+    VM_OP(JOP_TAILCALL)
+    tail = 1;
+    callee = stack[D];
+    goto invoke;
+
+    VM_OP(JOP_CALL)
+    tail = 0;
+    callee = stack[E];
+invoke: {
         vm_maybe_auto_suspend(1);
-        Janet callee = stack[D];
-        if (fiber->stacktop > fiber->maxstack) {
-            vm_throw("stack overflow");
-        }
-        if (janet_checktype(callee, JANET_KEYWORD)) {
-            vm_commit();
+        vm_commit();
+        if (fiber->stacktop > fiber->maxstack) janet_panic("stack overflow");
+        if (janet_checktype(callee, JANET_KEYWORD))
             callee = resolve_method(callee, fiber);
-        }
+        int32_t argc = fiber->stacktop - fiber->stackstart;
         if (janet_checktype(callee, JANET_FUNCTION)) {
             func = janet_unwrap_function(callee);
-            if (func->gc.flags & JANET_FUNCFLAG_TRACE) {
-                vm_do_trace(func, fiber->stacktop - fiber->stackstart, fiber->data + fiber->stackstart);
-            }
-            if (janet_fiber_funcframe_tail(fiber, func)) {
-                janet_stack_frame(fiber->data + fiber->frame)->pc = pc;
-                int32_t n = fiber->stacktop - fiber->stackstart;
+            if (func->gc.flags & JANET_FUNCFLAG_TRACE)
+                vm_do_trace(func, argc, fiber->data + fiber->stackstart);
+            if (tail ? janet_fiber_funcframe_tail(fiber, func) : janet_fiber_funcframe(fiber, func)) {
                 janet_panicf("%v called with %d argument%s, expected %d",
-                             callee, n, n == 1 ? "" : "s", func->def->arity);
+                             callee, argc, argc == 1 ? "" : "s", func->def->arity);
             }
             stack = fiber->data + fiber->frame;
             pc = func->def->bytecode;
             vm_checkgc_next();
-        } else {
-            Janet retreg;
-            int entrance_frame = janet_stack_frame(stack)->flags & JANET_STACKFRAME_ENTRANCE;
-            vm_commit();
-            if (janet_checktype(callee, JANET_CFUNCTION)) {
-                int32_t argc = fiber->stacktop - fiber->stackstart;
-                janet_fiber_cframe(fiber, janet_unwrap_cfunction(callee));
-                retreg = janet_unwrap_cfunction(callee)(argc, fiber->data + fiber->frame);
-                janet_fiber_popframe(fiber);
-            } else {
-                retreg = call_nonfn(fiber, callee);
-            }
+        }
+        if (janet_checktype(callee, JANET_CFUNCTION)) {
+            JanetCFunction cfun = janet_unwrap_cfunction(callee);
+            janet_fiber_cframe(fiber, cfun);
+            retval = cfun(argc, fiber->data + fiber->frame);
             janet_fiber_popframe(fiber);
-            if (entrance_frame) {
-                vm_return_no_restore(JANET_SIGNAL_OK, retreg);
-            }
-            vm_restore();
-            stack[A] = retreg;
+            if (tail) goto do_return;
+            stack = fiber->data + fiber->frame;
+            stack[A] = retval;
             vm_checkgc_pcnext();
         }
+        retval = call_nonfn(fiber, callee);
+        if (tail) goto do_return;
+        stack = fiber->data + fiber->frame;
+        stack[A] = retval;
+        vm_pcnext();
     }
 
     VM_OP(JOP_RESUME) {
@@ -1433,6 +1398,7 @@ JanetSignal janet_step(JanetFiber *fiber, Janet in, Janet *out) {
         case JOP_RETURN:
         case JOP_ERROR:
         case JOP_TAILCALL:
+        case JOP_TAILCALL_K:
             break;
         case JOP_JUMP:
             nexta = pc + DS;

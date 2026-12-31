@@ -1398,7 +1398,8 @@ enum JanetInstructionType {
     JINT_SSI, /* Slot(1), Slot(1), Immediate(1) */
     JINT_SSU, /* Slot(1), Slot(1), Unsigned Immediate(1) */
     JINT_SES, /* Slot(1), Environment(1), Far Slot(1) */
-    JINT_SC /* Slot(1), Constant(2) */
+    JINT_SC, /* Slot(1), Constant(2) */
+    JINT_C /* Unused(1), Constant(2) */
 };
 
 /* All opcodes for the bytecode interpreter. */
@@ -1480,6 +1481,8 @@ enum JanetOpCode {
     JOP_NOT_EQUALS,
     JOP_NOT_EQUALS_IMMEDIATE,
     JOP_CANCEL,
+    JOP_CALL_K,
+    JOP_TAILCALL_K,
     JOP_INSTRUCTION_COUNT
 };
 

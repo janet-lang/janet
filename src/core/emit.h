@@ -28,6 +28,7 @@
 #endif
 
 void janetc_emit(JanetCompiler *c, uint32_t instr);
+JanetSlot janetc_emit_call(JanetFopts opts, JanetSlot fun, int tail);
 
 int32_t janetc_allocfar(JanetCompiler *c);
 int32_t janetc_allocnear(JanetCompiler *c, JanetcRegisterTemp);

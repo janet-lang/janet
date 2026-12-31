@@ -820,16 +820,9 @@ static JanetSlot janetc_call(JanetFopts opts, JanetSlot *slots, JanetSlot fun, c
             }
         }
 
-        if ((opts.flags & JANET_FOPTS_TAIL) &&
-                /* Prevent top level tail calls for better errors */
-                !(c->scope->flags & JANET_SCOPE_TOP)) {
-            janetc_emit_s(c, JOP_TAILCALL, fun, 0);
-            retslot = janetc_cslot(janet_wrap_nil());
-            retslot.flags = JANET_SLOT_RETURNED;
-        } else {
-            retslot = janetc_gettarget(opts);
-            janetc_emit_ss(c, JOP_CALL, retslot, fun, 1);
-        }
+        /* Prevent top level tail calls for better errors */
+        int tail = (opts.flags & JANET_FOPTS_TAIL) && !(c->scope->flags & JANET_SCOPE_TOP);
+        retslot = janetc_emit_call(opts, fun, tail);
     }
     janetc_freeslots(c, slots);
     return retslot;

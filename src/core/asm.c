@@ -72,6 +72,7 @@ static const JanetInstructionDef janet_ops[] = {
     {"bor", JOP_BOR},
     {"bxor", JOP_BXOR},
     {"call", JOP_CALL},
+    {"callk", JOP_CALL_K},
     {"clo", JOP_CLOSURE},
     {"cmp", JOP_COMPARE},
     {"cncl", JOP_CANCEL},
@@ -141,6 +142,7 @@ static const JanetInstructionDef janet_ops[] = {
     {"sub", JOP_SUBTRACT},
     {"subim", JOP_SUBTRACT_IMMEDIATE},
     {"tcall", JOP_TAILCALL},
+    {"tcallk", JOP_TAILCALL_K},
     {"tchck", JOP_TYPECHECK}
 };
 
@@ -464,6 +466,11 @@ static uint32_t read_instruction(
             instr |= doarg(b, JANET_OAT_SLOT, 3, 1, 0, argt[3]);
             break;
         }
+        case JINT_C:
+            if (janet_tuple_length(argt) != 2)
+                janet_asm_error(a, "expected 1 argument: (op, constant)");
+            instr |= doarg(a, JANET_OAT_CONSTANT, 2, 2, 0, argt[1]);
+            break;
         case JINT_SC: {
             if (janet_tuple_length(argt) != 3)
                 janet_asm_error(a, "expected 2 arguments: (op, slot, constant)");
@@ -890,6 +897,9 @@ Janet janet_asm_decode_instruction(uint32_t instr) {
     switch (janet_instructions[def->opcode]) {
         case JINT_0:
             ret = tup1(name);
+            break;
+        case JINT_C:
+            ret = tup2(name, janet_wrap_integer(oparg(2, 0xFFFF)));
             break;
         case JINT_S:
             ret = tup2(name, janet_wrap_integer(oparg(1, 0xFFFFFF)));

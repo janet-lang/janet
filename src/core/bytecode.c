@@ -106,7 +106,9 @@ const enum JanetInstructionType janet_instructions[JOP_INSTRUCTION_COUNT] = {
     JINT_SSS, /* JOP_NEXT */
     JINT_SSS, /* JOP_NOT_EQUALS, */
     JINT_SSI, /* JOP_NOT_EQUALS_IMMEDIATE, */
-    JINT_SSS /* JOP_CANCEL, */
+    JINT_SSS, /* JOP_CANCEL */
+    JINT_SC, /* JOP_CALL_K */
+    JINT_C /* JOP_TAILCALL_K */
 };
 
 /* Keep track of how large corelib is. Useful
@@ -146,6 +148,7 @@ static uint32_t *janet_bytecode_leader_bitmap(JanetFuncDef *def) {
             case JOP_RETURN_NIL:
             case JOP_RETURN:
             case JOP_ERROR:
+            case JOP_TAILCALL_K:
             case JOP_TAILCALL:
                 did_jump = 1;
                 continue;
@@ -218,6 +221,7 @@ static BytecodeBB *janet_bytecode_basic_blocks(JanetFuncDef *def, int32_t *n_blo
             case JOP_ERROR:
             case JOP_RETURN:
             case JOP_RETURN_NIL:
+            case JOP_TAILCALL_K:
             case JOP_TAILCALL:
                 continue;
             case JOP_JUMP_IF:
@@ -574,6 +578,7 @@ void janet_bytecode_local_value_numbering(JanetFuncDef *def, BytecodeBB *blocks,
                 }
 
                 /* Skips */
+                case JOP_TAILCALL_K:
                 case JOP_RETURN_NIL:
                 case JOP_NOOP:
                 case JOP_JUMP:
@@ -595,6 +600,7 @@ void janet_bytecode_local_value_numbering(JanetFuncDef *def, BytecodeBB *blocks,
                 case JOP_LOAD_UPVALUE:
                 case JOP_LOAD_SELF:
                 case JOP_LOAD_CONSTANT:
+                case JOP_CALL_K:
                     ctx.value_numbers[A] = nextv++;
                     continue;
 
@@ -842,6 +848,7 @@ void janet_bytecode_dead_code(JanetFuncDef *def) {
                 case JOP_RETURN_NIL:
                 case JOP_RETURN:
                 case JOP_ERROR:
+                case JOP_TAILCALL_K:
                 case JOP_TAILCALL:
                     pc = len;
                     continue;
@@ -946,6 +953,11 @@ void janet_bytecode_remove_unused_closures(JanetFuncDef *def) {
     janet_free(bitset);
 }
 
+static int uses_constant(uint32_t instr) {
+    enum JanetInstructionType type = janet_instructions[instr & 0x7F];
+    return type == JINT_SC || type == JINT_C;
+}
+
 /* Remove unused constants from the constant buffer */
 void janet_bytecode_remove_unused_constants(JanetFuncDef *def) {
     if (def->constants_length < 1) return;
@@ -965,14 +977,7 @@ void janet_bytecode_remove_unused_constants(JanetFuncDef *def) {
     }
 
     for (int32_t pc = 0; pc < def->bytecode_length; pc++) {
-        uint32_t E = code[pc] >> 16;
-        switch (code[pc] & 0x7F) {
-            default:
-                continue;
-            case JOP_LOAD_CONSTANT:
-                bs_set_bit(bitset, E);
-                continue;
-        }
+        if (uses_constant(code[pc])) bs_set_bit(bitset, code[pc] >> 16);
     }
 
     /* Check if we need to compress constants */
@@ -997,13 +1002,9 @@ void janet_bytecode_remove_unused_constants(JanetFuncDef *def) {
         }
         def->constants_length = j;
         for (int32_t pc = 0; pc < def->bytecode_length; pc++) {
-            uint32_t E = code[pc] >> 16;
-            switch (code[pc] & 0x7F) {
-                default:
-                    continue;
-                case JOP_LOAD_CONSTANT:
-                    code[pc] = (code[pc] & 0xFFFF) | (constant_remaps[E] << 16);
-                    continue;
+            if (uses_constant(code[pc])) {
+                uint32_t E = code[pc] >> 16;
+                code[pc] = (code[pc] & 0xFFFF) | (constant_remaps[E] << 16);
             }
         }
         janet_free(constant_remaps);
@@ -1189,6 +1190,7 @@ static void janet_bytecode_movopt_basic_block(JanetFuncDef *def, BytecodeBB bb, 
             case JOP_JUMP:
             case JOP_NOOP:
             case JOP_RETURN_NIL:
+            case JOP_TAILCALL_K:
                 continue;
 
             /* Side effects, don't remove */
@@ -1238,6 +1240,7 @@ static void janet_bytecode_movopt_basic_block(JanetFuncDef *def, BytecodeBB bb, 
                 ins[2] = Ic;
                 break;
             /* Write A */
+            case JOP_CALL_K:
             case JOP_MAKE_ARRAY:
             case JOP_MAKE_BUFFER:
             case JOP_MAKE_STRING:
@@ -1468,6 +1471,7 @@ void janet_bytecode_compact_slots(JanetFuncDef *def) {
         switch (itype) {
             case JINT_0:
             case JINT_L:
+            case JINT_C:
                 continue;
             case JINT_S:
                 nslots = 1;
@@ -1515,6 +1519,7 @@ void janet_bytecode_compact_slots(JanetFuncDef *def) {
         switch (itype) {
             case JINT_0:
             case JINT_L:
+            case JINT_C:
                 continue;
             case JINT_S:
                 code[pc] = (code[pc] & 0xFFU) | (slots[0] << 8);
@@ -1601,7 +1606,10 @@ uint32_t *janet_bytecode_inline_chunk(JanetFuncDef *idef,
                 newi += slot_delta << 8;
                 break;
             case JINT_SC:
-                newi += slot_delta << 8 | (const_delta << 16);
+                newi += slot_delta << 8;
+                /* fallthrough */
+            case JINT_C:
+                newi += const_delta << 16;
                 break;
             case JINT_SS:
             case JINT_SSI:
@@ -1614,48 +1622,38 @@ uint32_t *janet_bytecode_inline_chunk(JanetFuncDef *idef,
         }
         if (is_tail) {
             janet_v_push(code, newi);
-        } else {
-            /* Account for new locations for jump targets */
-            janet_v_push(remap, janet_v_count(code));
-            /* Replace returns with move and jump to end of the block
-             * Also fix tail calls that are no longer in tail position. */
-            switch (icode[pc] & 0x7F) {
-                default:
-                    janet_v_push(code, newi);
-                    break;
-                case JOP_RETURN: {
-                    uint32_t retreg = newi >> 8;
-                    janet_assert(retreg < 0x10000U, "retreg too big");
-                    janet_v_push(code, JOP_MOVE_NEAR | (dest_slot << 8) | (retreg << 16));
-                    if (pc < idef->bytecode_length - 1) {
-                        /* Last instruction doesn't need a jump. Jump-
-                         * threading would take care of this, but why not
-                         * generate better code earlier? */
-                        janet_v_push(jump_pcs, janet_v_count(code));
-                        janet_v_push(code, JOP_JUMP);
-                    }
-                }
+            continue;
+        }
+        /* Account for new locations for jump targets */
+        janet_v_push(remap, janet_v_count(code));
+        /* Replace returns with move and jump to end of the block
+         * Also fix tail calls that are no longer in tail position. */
+        switch (newi & 0x7F) {
+            default:
+                janet_v_push(code, newi);
+                continue;
+            case JOP_RETURN:
+                janet_assert((newi >> 8) < 0x10000U, "retreg too big");
+                newi = JOP_MOVE_NEAR | ((newi >> 8) << 16);
                 break;
-                case JOP_RETURN_NIL: {
-                    janet_v_push(code, JOP_LOAD_NIL | (dest_slot << 8));
-                    if (pc < idef->bytecode_length - 1) { /* Ditto */
-                        janet_v_push(jump_pcs, janet_v_count(code));
-                        janet_v_push(code, JOP_JUMP);
-                    }
-                }
+            case JOP_RETURN_NIL:
+                newi = JOP_LOAD_NIL;
                 break;
-                case JOP_TAILCALL: {
-                    /* Convert to a normal call and jump */
-                    uint32_t callee = newi >> 8;
-                    janet_assert(callee < 0x10000U, "callee too big");
-                    janet_v_push(code, JOP_CALL | (dest_slot << 8) | (callee << 16));
-                    if (pc < idef->bytecode_length - 1) { /* Ditto */
-                        janet_v_push(jump_pcs, janet_v_count(code));
-                        janet_v_push(code, JOP_JUMP);
-                    }
-                }
+            case JOP_TAILCALL:
+                janet_assert((newi >> 8) < 0x10000U, "callee too big");
+                newi = JOP_CALL | ((newi >> 8) << 16);
                 break;
-            }
+            case JOP_TAILCALL_K:
+                newi = JOP_CALL_K | (newi & 0xFFFF0000u);
+                break;
+        }
+        janet_v_push(code, newi | ((uint32_t) dest_slot << 8));
+        if (pc < idef->bytecode_length - 1) {
+            /* Last instruction doesn't need a jump. Jump-
+             * threading would take care of this, but why not
+             * generate better code earlier? */
+            janet_v_push(jump_pcs, janet_v_count(code));
+            janet_v_push(code, JOP_JUMP);
         }
     }
     if (!is_tail) {
@@ -1824,11 +1822,12 @@ int janet_verify(JanetFuncDef *def) {
                 if ((int32_t)(instr >> 16) >= def->defs_length) return 6;
                 continue;
             }
-            case JINT_SC: {
+            case JINT_SC:
                 if ((int32_t)((instr >> 8) & 0xFF) >= sc) return 4;
+                /* fallthrough */
+            case JINT_C:
                 if ((int32_t)(instr >> 16) >= def->constants_length) return 7;
                 continue;
-            }
             case JINT_SES: {
                 /* How can we check the last slot index? We need info parent funcdefs. Resort
                  * to runtime checks for now. Maybe invalid upvalue references could be defaulted
@@ -1853,6 +1852,7 @@ int janet_verify(JanetFuncDef *def) {
             case JOP_RETURN_NIL:
             case JOP_JUMP:
             case JOP_ERROR:
+            case JOP_TAILCALL_K:
             case JOP_TAILCALL:
                 break;
         }

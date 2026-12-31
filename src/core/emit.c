@@ -74,6 +74,22 @@ static int32_t janetc_const(JanetCompiler *c, Janet x) {
     return len;
 }
 
+JanetSlot janetc_emit_call(JanetFopts opts, JanetSlot fun, int tail) {
+    JanetCompiler *c = opts.compiler;
+    int32_t k = (fun.flags & JANET_SLOT_CONSTANT) ? janetc_const(c, fun.constant) : -1;
+    if (tail) {
+        if (k >= 0) janetc_emit(c, JOP_TAILCALL_K | ((uint32_t) k << 16));
+        else janetc_emit_s(c, JOP_TAILCALL, fun, 0);
+        JanetSlot ret = janetc_cslot(janet_wrap_nil());
+        ret.flags = JANET_SLOT_RETURNED;
+        return ret;
+    }
+    JanetSlot ret = janetc_gettarget(opts);
+    if (k >= 0) janetc_emit_su(c, JOP_CALL_K, ret, (uint16_t) k, 1);
+    else janetc_emit_ss(c, JOP_CALL, ret, fun, 1);
+    return ret;
+}
+
 /* Load a constant into a local register */
 static void janetc_loadconst(JanetCompiler *c, Janet k, int32_t reg) {
     switch (janet_type(k)) {

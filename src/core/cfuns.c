@@ -259,16 +259,7 @@ static JanetSlot do_apply(JanetFopts opts, JanetSlot *args) {
     /* Push array phase */
     janetc_emit_s(c, JOP_PUSH_ARRAY, janet_v_last(args), 0);
     /* Call phase */
-    JanetSlot target;
-    if (opts.flags & JANET_FOPTS_TAIL) {
-        janetc_emit_s(c, JOP_TAILCALL, args[0], 0);
-        target = janetc_cslot(janet_wrap_nil());
-        target.flags |= JANET_SLOT_RETURNED;
-    } else {
-        target = janetc_gettarget(opts);
-        janetc_emit_ss(c, JOP_CALL, target, args[0], 1);
-    }
-    return target;
+    return janetc_emit_call(opts, args[0], opts.flags & JANET_FOPTS_TAIL);
 }
 
 /* Variadic operators specialization */
