@@ -640,7 +640,8 @@
                        :else [= false [pred (in call 1)]]))))]
   (put root-env :core-rewrites
        [= (equality = true)
-        not= (equality not= false)]))
+        not= (equality not= false)
+        - (fn [& args] (if (= 1 (length args)) [- 0 (in args 0)]))]))
 
 (defmacro each
   ``
