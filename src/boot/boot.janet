@@ -681,7 +681,9 @@
         apply (fn [f & args] # (apply f a xs) to (f a ;xs)
                 (if (< 0 (length args))
                   [['upscope f] ;(tuple/slice args 0 -2) ['splice (in args (- (length args) 1))]]))
-        first (fn [x] [get x 0])]))
+        first (fn [x] [get x 0])
+        empty? (fn [x] [= nil [next x nil]])
+        nil? (fn [x] [= nil x])]))
 
 (defmacro each
   ``
