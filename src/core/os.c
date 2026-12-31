@@ -960,6 +960,7 @@ JANET_CORE_FN(os_sigaction,
     }
     struct sigaction action;
     sigset_t mask;
+    sigemptyset(&mask);
     sigaddset(&mask, sig);
     memset(&action, 0, sizeof(action));
     action.sa_flags |= SA_RESTART;
