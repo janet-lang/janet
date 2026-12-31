@@ -621,6 +621,27 @@
   [binding x & body]
   (each-template binding x :pairs body))
 
+# Rewrite rules take their call's args and return form to compile, or nil to keep the call
+(let [predicates {:number number? :nil nil? :boolean boolean? :fiber fiber? :string string?
+                  :symbol symbol? :keyword keyword? :array array? :tuple tuple? :table table?
+                  :struct struct? :buffer buffer? :function function? :cfunction cfunction?}
+      equality (fn [f equal]
+                 (fn [& args]
+                   (let [[a b] args
+                         [kw call] (if (keyword? a) args [b a])
+                         pred (if (keyword? kw) (in predicates kw))
+                         type-call (and pred (tuple? call) (= 2 (length call)) (= :parens (tuple/type call))
+                                        (= type (if (= 'type (in call 0)) (get (dyn 'type) :value) (in call 0))))]
+                     (cond
+                       (not= 2 (length args)) nil
+                       (and (= nil b) (not= nil a)) [f b a]
+                       (not type-call) nil
+                       equal [pred (in call 1)]
+                       :else [= false [pred (in call 1)]]))))]
+  (put root-env :core-rewrites
+       [= (equality = true)
+        not= (equality not= false)]))
+
 (defmacro each
   ``
   Loop over each value in `x` with each value of `x` bound to
