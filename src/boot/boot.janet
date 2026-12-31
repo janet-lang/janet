@@ -637,11 +637,14 @@
                        (and (= nil b) (not= nil a)) [f b a]
                        (not type-call) nil
                        equal [pred (in call 1)]
-                       :else [= false [pred (in call 1)]]))))]
+                       :else [= false [pred (in call 1)]]))))
+      default-nil (fn [f n] (fn [& args] (if (= n (length args)) [f ;args nil])))]
   (put root-env :core-rewrites
        [= (equality = true)
         not= (equality not= false)
-        - (fn [& args] (if (= 1 (length args)) [- 0 (in args 0)]))]))
+        - (fn [& args] (if (= 1 (length args)) [- 0 (in args 0)]))
+        next (default-nil next 1)
+        resume (default-nil resume 1)]))
 
 (defmacro each
   ``

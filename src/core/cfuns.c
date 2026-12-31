@@ -28,11 +28,6 @@
 #include "vector.h"
 #endif
 
-static int arity1or2(JanetFopts opts, JanetSlot *args) {
-    (void) opts;
-    int32_t arity = janet_v_count(args);
-    return arity == 1 || arity == 2;
-}
 static int arity2or3(JanetFopts opts, JanetSlot *args) {
     (void) opts;
     int32_t arity = janet_v_count(args);
@@ -75,28 +70,6 @@ static JanetSlot genericSSI(JanetFopts opts, int op, JanetSlot s, int32_t imm) {
     JanetSlot target = janetc_gettarget(opts);
     janetc_emit_ssi(opts.compiler, op, target, s, imm, 1);
     return target;
-}
-
-/* Emit an insruction that implements a form by itself. */
-static JanetSlot opfunction(
-    JanetFopts opts,
-    JanetSlot *args,
-    int op,
-    Janet defaultArg2) {
-    JanetCompiler *c = opts.compiler;
-    int32_t len;
-    len = janet_v_count(args);
-    JanetSlot t;
-    if (len == 1) {
-        t = janetc_gettarget(opts);
-        janetc_emit_sss(c, op, t, args[0], janetc_cslot(defaultArg2), 1);
-        return t;
-    } else {
-        /* len == 2 */
-        t = janetc_gettarget(opts);
-        janetc_emit_sss(c, op, t, args[0], args[1], 1);
-    }
-    return t;
 }
 
 /* Check if a value can be coerced to an immediate value */
@@ -185,7 +158,7 @@ static JanetSlot do_get(JanetFopts opts, JanetSlot *args) {
     }
 }
 static JanetSlot do_next(JanetFopts opts, JanetSlot *args) {
-    return opfunction(opts, args, JOP_NEXT, janet_wrap_nil());
+    return opreduce(opts, args, JOP_NEXT, 0);
 }
 static JanetSlot do_cmp(JanetFopts opts, JanetSlot *args) {
     return opreduce(opts, args, JOP_COMPARE, 0);
@@ -227,10 +200,10 @@ static JanetSlot do_yield(JanetFopts opts, JanetSlot *args) {
     }
 }
 static JanetSlot do_resume(JanetFopts opts, JanetSlot *args) {
-    return opfunction(opts, args, JOP_RESUME, janet_wrap_nil());
+    return opreduce(opts, args, JOP_RESUME, 0);
 }
 static JanetSlot do_cancel(JanetFopts opts, JanetSlot *args) {
-    return opfunction(opts, args, JOP_CANCEL, janet_wrap_nil());
+    return opreduce(opts, args, JOP_CANCEL, 0);
 }
 static JanetSlot do_apply(JanetFopts opts, JanetSlot *args) {
     /* Push phase */
@@ -378,7 +351,7 @@ static const JanetFunOptimizer optimizers[] = {
     {fixarity1, do_error},
     {minarity2, do_apply},
     {maxarity1, do_yield},
-    {arity1or2, do_resume},
+    {fixarity2, do_resume},
     {fixarity2, do_in},
     {fixarity3, do_put},
     {fixarity1, do_length},
@@ -401,7 +374,7 @@ static const JanetFunOptimizer optimizers[] = {
     {prevent_huge, do_neq},
     {fixarity2, do_propagate},
     {arity2or3, do_get},
-    {arity1or2, do_next},
+    {fixarity2, do_next},
     {minarity2, do_modulo},
     {minarity2, do_remainder},
     {fixarity2, do_cmp},
