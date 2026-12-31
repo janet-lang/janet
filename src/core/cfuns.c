@@ -192,30 +192,6 @@ static JanetSlot do_resume(JanetFopts opts, JanetSlot *args) {
 static JanetSlot do_cancel(JanetFopts opts, JanetSlot *args) {
     return opreduce(opts, args, JOP_CANCEL, 0);
 }
-static JanetSlot do_apply(JanetFopts opts, JanetSlot *args) {
-    /* Push phase */
-    JanetCompiler *c = opts.compiler;
-    int32_t i;
-    for (i = 1; i < janet_v_count(args) - 3; i += 3)
-        janetc_emit_sss(c, JOP_PUSH_3, args[i], args[i + 1], args[i + 2], 0);
-    if (i == janet_v_count(args) - 3)
-        janetc_emit_ss(c, JOP_PUSH_2, args[i], args[i + 1], 0);
-    else if (i == janet_v_count(args) - 2)
-        janetc_emit_s(c, JOP_PUSH, args[i], 0);
-    /* Push array phase */
-    janetc_emit_s(c, JOP_PUSH_ARRAY, janet_v_last(args), 0);
-    /* Call phase */
-    JanetSlot target;
-    if (opts.flags & JANET_FOPTS_TAIL) {
-        janetc_emit_s(c, JOP_TAILCALL, args[0], 0);
-        target = janetc_cslot(janet_wrap_nil());
-        target.flags |= JANET_SLOT_RETURNED;
-    } else {
-        target = janetc_gettarget(opts);
-        janetc_emit_ss(c, JOP_CALL, target, args[0], 1);
-    }
-    return target;
-}
 
 /* Variadic operators specialization */
 
@@ -331,7 +307,7 @@ static JanetSlot do_neq(JanetFopts opts, JanetSlot *args) {
 static const JanetFunOptimizer optimizers[] = {
     {fixarity1, do_debug},
     {fixarity1, do_error},
-    {minarity2, do_apply},
+    {minarity2, do_divf},
     {fixarity1, do_yield},
     {fixarity2, do_resume},
     {fixarity2, do_in},
@@ -360,8 +336,7 @@ static const JanetFunOptimizer optimizers[] = {
     {minarity2, do_modulo},
     {minarity2, do_remainder},
     {fixarity2, do_cmp},
-    {fixarity2, do_cancel},
-    {minarity2, do_divf}
+    {fixarity2, do_cancel}
 };
 
 const JanetFunOptimizer *janetc_funopt(uint32_t flags) {

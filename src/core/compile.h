@@ -48,7 +48,7 @@ typedef enum {
 /* Tags for some functions for the prepared inliner */
 #define JANET_FUN_DEBUG 1
 #define JANET_FUN_ERROR 2
-#define JANET_FUN_APPLY 3
+#define JANET_FUN_DIVIDE_FLOOR 3
 #define JANET_FUN_YIELD 4
 #define JANET_FUN_RESUME 5
 #define JANET_FUN_IN 6
@@ -78,8 +78,8 @@ typedef enum {
 #define JANET_FUN_REMAINDER 30
 #define JANET_FUN_CMP 31
 #define JANET_FUN_CANCEL 32
-#define JANET_FUN_DIVIDE_FLOOR 33
-#define JANET_FUN_TYPE_TEST 34
+#define JANET_FUN_CANCEL 32
+#define JANET_FUN_TYPE_TEST 33
 
 /* Compiler typedefs */
 typedef struct JanetCompiler JanetCompiler;

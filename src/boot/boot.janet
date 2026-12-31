@@ -9,6 +9,22 @@
 
 (setdyn :optimize 1)
 
+(def apply
+  ```
+  (apply f & args)
+
+  Applies a function f to a variable number of arguments. Each
+  element in args is used as an argument to f, except the last
+  element in args, which is expected to be an array or a tuple.
+  Each element in this last argument is then also pushed as an
+  argument to f.
+  ```
+  (fn apply [f & args]
+    (def n (length args))
+    (if (= 0 n) (f)
+      (if (= 1 n) (f ;(in args 0))
+        (f ;(tuple/slice args 0 -2) ;(in args (- n 1)))))))
+
 (def defn :macro :flycheck
   ```
   (defn name & more)
@@ -646,8 +662,10 @@
         next (default-nil next 1) # (next x) to (next x nil)
         resume (default-nil resume 1) # (resume f) to (resume f nil)
         yield (default-nil yield 0) # (yield) to (yield nil)
-        debug (default-nil debug 0)]) # (debug) to (debug nil)
-)
+        debug (default-nil debug 0) # (debug) to (debug nil)
+        apply (fn [f & args] # (apply f a xs) to (f a ;xs)
+                (if (< 0 (length args))
+                  [['upscope f] ;(tuple/slice args 0 -2) ['splice (in args (- (length args) 1))]]))]))
 
 (defmacro each
   ``

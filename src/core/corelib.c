@@ -930,46 +930,6 @@ static void templatize_comparator(
         doc);
 }
 
-/* Make the apply function */
-static void make_apply(JanetTable *env) {
-    /* Reg 0: Function (fun) */
-    /* Reg 1: Argument tuple (args) */
-    /* Reg 2: Argument count (argn) */
-    /* Reg 3: Jump flag (jump?) */
-    /* Reg 4: Loop iterator (i) */
-    /* Reg 5: Loop values (x) */
-    uint32_t apply_asm[] = {
-        SS(JOP_LENGTH, 2, 1),
-        SSS(JOP_EQUALS_IMMEDIATE, 3, 2, 0), /* Immediate tail call if no args */
-        SI(JOP_JUMP_IF, 3, 9),
-
-        /* Prime loop */
-        SI(JOP_LOAD_INTEGER, 4, 0), /* i = 0 */
-
-        /* Main loop */
-        SSS(JOP_IN, 5, 1, 4), /* x = args[i] */
-        SSI(JOP_ADD_IMMEDIATE, 4, 4, 1), /* i++ */
-        SSI(JOP_EQUALS, 3, 4, 2), /* jump? = (i == argn) */
-        SI(JOP_JUMP_IF, 3, 3), /* if jump? go forward 3 */
-        S(JOP_PUSH, 5),
-        (JOP_JUMP | ((uint32_t)(-5) << 8)),
-
-        /* Push the array */
-        S(JOP_PUSH_ARRAY, 5),
-
-        /* Call the function */
-        S(JOP_TAILCALL, 0)
-    };
-    janet_quick_asm(env, JANET_FUN_APPLY | JANET_FUNCDEF_FLAG_VARARG,
-                    "apply", 1, 1, INT32_MAX, 6, apply_asm, sizeof(apply_asm),
-                    JDOC("(apply f & args)\n\n"
-                         "Applies a function f to a variable number of arguments. Each "
-                         "element in args is used as an argument to f, except the last "
-                         "element in args, which is expected to be an array or a tuple. "
-                         "Each element in this last argument is then also pushed as an "
-                         "argument to f."));
-}
-
 static const uint32_t error_asm[] = {
     JOP_ERROR
 };
@@ -1247,7 +1207,6 @@ JanetTable *janet_core_env(JanetTable *replacements) {
     janet_quick_asm(env, JANET_FUN_BNOT,
                     "bnot", 1, 1, 1, 1, bnot_asm, sizeof(bnot_asm),
                     JDOC("(bnot n)\n\nReturns bit-wise inverse of integer `n`."));
-    make_apply(env);
 
     /* Variadic ops */
     templatize_varop(env, JANET_FUN_ADD, "+", 0, 0, JOP_ADD,
