@@ -644,7 +644,9 @@
         not= (equality not= false)
         - (fn [& args] (if (= 1 (length args)) [- 0 (in args 0)]))
         next (default-nil next 1)
-        resume (default-nil resume 1)]))
+        resume (default-nil resume 1)
+        yield (default-nil yield 0)
+        debug (default-nil debug 0)]))
 
 (defmacro each
   ``

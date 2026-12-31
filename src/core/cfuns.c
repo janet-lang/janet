@@ -37,10 +37,6 @@ static int fixarity1(JanetFopts opts, JanetSlot *args) {
     (void) opts;
     return janet_v_count(args) == 1;
 }
-static int maxarity1(JanetFopts opts, JanetSlot *args) {
-    (void) opts;
-    return janet_v_count(args) <= 1;
-}
 static int minarity2(JanetFopts opts, JanetSlot *args) {
     (void) opts;
     return janet_v_count(args) >= 2;
@@ -124,13 +120,8 @@ static JanetSlot do_error(JanetFopts opts, JanetSlot *args) {
     return janetc_cslot(janet_wrap_nil());
 }
 static JanetSlot do_debug(JanetFopts opts, JanetSlot *args) {
-    (void)args;
-    int32_t len = janet_v_count(args);
     JanetSlot t = janetc_gettarget(opts);
-    janetc_emit_ssu(opts.compiler, JOP_SIGNAL, t,
-                    (len == 1) ? args[0] : janetc_cslot(janet_wrap_nil()),
-                    JANET_SIGNAL_DEBUG,
-                    1);
+    janetc_emit_ssu(opts.compiler, JOP_SIGNAL, t, args[0], JANET_SIGNAL_DEBUG, 1);
     return t;
 }
 static JanetSlot do_in(JanetFopts opts, JanetSlot *args) {
@@ -193,11 +184,7 @@ static JanetSlot do_length(JanetFopts opts, JanetSlot *args) {
     return genericSS(opts, JOP_LENGTH, args[0]);
 }
 static JanetSlot do_yield(JanetFopts opts, JanetSlot *args) {
-    if (janet_v_count(args) == 0) {
-        return genericSSI(opts, JOP_SIGNAL, janetc_cslot(janet_wrap_nil()), 3);
-    } else {
-        return genericSSI(opts, JOP_SIGNAL, args[0], 3);
-    }
+    return genericSSI(opts, JOP_SIGNAL, args[0], 3);
 }
 static JanetSlot do_resume(JanetFopts opts, JanetSlot *args) {
     return opreduce(opts, args, JOP_RESUME, 0);
@@ -347,10 +334,10 @@ static JanetSlot do_neq(JanetFopts opts, JanetSlot *args) {
 
 /* Arranged by tag */
 static const JanetFunOptimizer optimizers[] = {
-    {maxarity1, do_debug},
+    {fixarity1, do_debug},
     {fixarity1, do_error},
     {minarity2, do_apply},
-    {maxarity1, do_yield},
+    {fixarity1, do_yield},
     {fixarity2, do_resume},
     {fixarity2, do_in},
     {fixarity3, do_put},
