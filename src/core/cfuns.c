@@ -336,21 +336,17 @@ static JanetSlot compreduce(
                : janetc_cslot(janet_wrap_true());
     }
     t = janetc_gettarget(opts);
-    if (commutative && len == 2 && can_slot_be_imm(args[0], &imm)) {
-        /* Special case for (= x 4) and (= 4 x), could be more general. We need to be careful with
-         * abstract types, which can break expected commutativity for comparison. */
-        janetc_emit_ssi(c, commutative, t, args[1], imm, 1);
-    } else {
-        for (i = 1; i < len; i++) {
-            if (opim && can_slot_be_imm(args[i], &imm)) {
-                janetc_emit_ssi(c, opim, t, args[i - 1], imm, 1);
-            } else {
-                janetc_emit_sss(c, op, t, args[i - 1], args[i], 1);
-            }
-            if (i != (len - 1)) {
-                int32_t label = janetc_emit_si(c, invert ? JOP_JUMP_IF : JOP_JUMP_IF_NOT, t, 0, 1);
-                janet_v_push(labels, label);
-            }
+    for (i = 1; i < len; i++) {
+        if (opim && can_slot_be_imm(args[i], &imm)) {
+            janetc_emit_ssi(c, opim, t, args[i - 1], imm, 1);
+        } else if (commutative && can_slot_be_imm(args[i - 1], &imm)) {
+            janetc_emit_ssi(c, commutative, t, args[i], imm, 1);
+        } else {
+            janetc_emit_sss(c, op, t, args[i - 1], args[i], 1);
+        }
+        if (i != (len - 1)) {
+            int32_t label = janetc_emit_si(c, invert ? JOP_JUMP_IF : JOP_JUMP_IF_NOT, t, 0, 1);
+            janet_v_push(labels, label);
         }
     }
     int bad_jump = 0;
