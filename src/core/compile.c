@@ -655,8 +655,8 @@ static JanetSlot janetc_call(JanetFopts opts, JanetSlot *slots, JanetSlot fun, c
             const JanetFunOptimizer *o = janetc_funopt(f->def->flags);
             if (o && (!o->can_optimize || o->can_optimize(opts, slots))) {
                 specialized = 1;
-                retslot = o->optimize(opts, slots);
-            } else if ((f->def->flags & JANET_FUNCDEF_FLAG_TAG) == JANET_FUN_TYPE_TEST && janet_v_count(slots) == 1) {
+                retslot = o->optimize ? o->optimize(opts, slots) : janetc_opreduce(opts, slots, o->op, o->opim);
+            } else if (tag == JANET_FUN_TYPE_TEST && janet_v_count(slots) == 1) {
                 specialized = 1;
                 retslot = janetc_gettarget(opts);
                 janetc_copy(c, retslot, slots[0]);

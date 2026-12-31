@@ -220,6 +220,8 @@ JanetFopts janetc_fopts_default(JanetCompiler *c);
 struct JanetFunOptimizer {
     int (*can_optimize)(JanetFopts opts, JanetSlot *args);
     JanetSlot(*optimize)(JanetFopts opts, JanetSlot *args);
+    int op;
+    int opim;
 };
 
 /* A grouping of a named special and the corresponding compiler fragment */
@@ -232,6 +234,8 @@ struct JanetSpecial {
 
 /* Get an optimizer if it exists, otherwise NULL */
 const JanetFunOptimizer *janetc_funopt(uint32_t flags);
+
+JanetSlot janetc_opreduce(JanetFopts opts, JanetSlot *args, int op, int opim);
 
 JanetSlot janetc_value_ex(JanetFopts opts, Janet *form, uint8_t *jump);
 
