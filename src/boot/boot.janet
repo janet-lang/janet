@@ -640,13 +640,14 @@
                        :else [= false [pred (in call 1)]]))))
       default-nil (fn [f n] (fn [& args] (if (= n (length args)) [f ;args nil])))]
   (put root-env :core-rewrites
-       [= (equality = true)
-        not= (equality not= false)
-        - (fn [& args] (if (= 1 (length args)) [- 0 (in args 0)]))
-        next (default-nil next 1)
-        resume (default-nil resume 1)
-        yield (default-nil yield 0)
-        debug (default-nil debug 0)]))
+       [= (equality = true) # (= :tuple (type x)) to (tuple? x), (= x nil) to (= nil x)
+        not= (equality not= false) # (not= :tuple (type x)) to (= false (tuple? x)), (not= x nil) to (not= nil x)
+        - (fn [& args] (if (= 1 (length args)) [- 0 (in args 0)])) # (- x) to (- 0 x)
+        next (default-nil next 1) # (next x) to (next x nil)
+        resume (default-nil resume 1) # (resume f) to (resume f nil)
+        yield (default-nil yield 0) # (yield) to (yield nil)
+        debug (default-nil debug 0)]) # (debug) to (debug nil)
+)
 
 (defmacro each
   ``

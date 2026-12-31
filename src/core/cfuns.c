@@ -51,7 +51,7 @@ static int fixarity3(JanetFopts opts, JanetSlot *args) {
 }
 static int prevent_huge(JanetFopts opts, JanetSlot *args) {
     (void) opts;
-    return janet_v_count(args) < 1000;
+    return janet_v_count(args) >= 2 && janet_v_count(args) < 1000;
 }
 
 /* Generic handling for $A = op $B */
@@ -276,11 +276,6 @@ static JanetSlot compreduce(
     len = janet_v_count(args);
     int32_t *labels = NULL;
     JanetSlot t;
-    if (len < 2) {
-        return invert
-               ? janetc_cslot(janet_wrap_false())
-               : janetc_cslot(janet_wrap_true());
-    }
     t = janetc_gettarget(opts);
     for (i = 1; i < len; i++) {
         if (opim && can_slot_be_imm(args[i], &imm)) {
