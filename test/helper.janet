@@ -50,9 +50,26 @@
      ,xx))
 
 (defmacro assert-error
-  [msg & forms]
-  (def errsym (keyword (gensym)))
-  ~(as-macro ,assert (= ,errsym (try (do ,;forms) ([_] ,errsym))) ,msg))
+  [msg & args]
+  # msg stays a label. Existing callers pass only forms after it.
+  # Optional :expected checks the thrown value:
+  #   (assert-error "too large" :expected "bad slot ..." form)
+  (def check-expected
+    (and (not (empty? args)) (= :expected (in args 0))))
+  (when check-expected
+    (unless (>= (length args) 3)
+      (error "assert-error: :expected requires a value and at least one form")))
+  (def forms (if check-expected (tuple/slice args 2) args))
+  (if check-expected
+    (let [expected (in args 1)
+          e (gensym)]
+      ~(as-macro ,assert
+         (= [true ,expected]
+            (try [false (do ,;forms)]
+              ([,e] [true ,e])))
+         ,msg))
+    (let [errsym (keyword (gensym))]
+      ~(as-macro ,assert (= ,errsym (try (do ,;forms) ([_] ,errsym))) ,msg))))
 
 (defmacro assert-error-value
   [msg errval & forms]
