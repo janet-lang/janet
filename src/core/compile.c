@@ -632,13 +632,26 @@ static int function_can_inline(JanetFopts opts, JanetFunction *func, JanetSlot *
 }
 
 /* Compile a call or tailcall instruction */
-static JanetSlot janetc_call(JanetFopts opts, JanetSlot *slots, JanetSlot fun, const Janet *form) {
+static JanetSlot janetc_call(JanetFopts opts, JanetSlot *slots, JanetSlot fun, const Janet *form, uint8_t *jump) {
     JanetSlot retslot;
     JanetCompiler *c = opts.compiler;
     int specialized = 0;
     if (fun.flags & JANET_SLOT_CONSTANT && !has_spliced(slots)) {
         if (janet_checktype(fun.constant, JANET_FUNCTION)) {
             JanetFunction *f = janet_unwrap_function(fun.constant);
+            uint32_t tag = f->def->flags & JANET_FUNCDEF_FLAG_TAG;
+            if (jump && (tag == JANET_FUN_EQ || tag == JANET_FUN_NEQ) && janet_v_count(slots) == 2) {
+                for (int i = 0; i < 2; i++) {
+                    if (!(slots[i].flags & JANET_SLOT_CONSTANT) || !janet_checktype(slots[i].constant, JANET_NIL)) continue;
+                    JanetSlot x = slots[1 - i];
+                    janet_v_free(slots);
+                    if (x.flags & JANET_SLOT_CONSTANT)
+                        return janetc_cslot(janet_wrap_boolean((tag == JANET_FUN_EQ) == janet_checktype(x.constant, JANET_NIL)));
+                    int on_nil = (*jump == JOP_JUMP_IF) == (tag == JANET_FUN_EQ);
+                    *jump = on_nil ? JOP_JUMP_IF_NIL : JOP_JUMP_IF_NOT_NIL;
+                    return x;
+                }
+            }
             const JanetFunOptimizer *o = janetc_funopt(f->def->flags);
             if (o && (!o->can_optimize || o->can_optimize(opts, slots))) {
                 specialized = 1;
@@ -912,18 +925,19 @@ static JanetSlot janetc_bufferctor(JanetFopts opts, Janet x) {
                         JOP_MAKE_BUFFER);
 }
 
+static Janet core_rule(JanetTuple rules, Janet fn) {
+    if (rules)
+        for (int32_t i = 0; i + 1 < janet_tuple_length(rules); i += 2)
+            if (janet_bitwise_same(rules[i], fn)) return rules[i + 1];
+    return janet_wrap_nil();
+}
+
 /* Expand a macro one time. Also get the special form compiler if we
  * find that instead. */
-static int macroexpand1(
-    JanetCompiler *c,
-    Janet x,
-    Janet *out,
-    const JanetSpecial **spec) {
-    if (!janet_checktype(x, JANET_TUPLE))
-        return 0;
-    const Janet *form = janet_unwrap_tuple(x);
-    if (janet_tuple_length(form) == 0)
-        return 0;
+static int macroexpand1(JanetCompiler *c, Janet *x, const JanetSpecial **spec) {
+    if (!janet_checktype(*x, JANET_TUPLE)) return 0;
+    const Janet *form = janet_unwrap_tuple(*x);
+    if (!janet_tuple_length(form)) return 0;
     /* Source map - only set when we get a tuple */
     if (janet_tuple_sm_line(form) >= 0) {
         c->current_mapping.line = janet_tuple_sm_line(form);
@@ -932,41 +946,63 @@ static int macroexpand1(
     /* Bracketed tuples are not specials or macros! */
     if (janet_tuple_flag(form) & JANET_TUPLE_FLAG_BRACKETCTOR)
         return 0;
-    if (!janet_checktype(form[0], JANET_SYMBOL))
-        return 0;
-    const uint8_t *name = janet_unwrap_symbol(form[0]);
-    const JanetSpecial *s = janetc_special(name);
-    if (s) {
-        *spec = s;
-        return 0;
+    const uint8_t *name = janet_checktype(form[0], JANET_SYMBOL) ? janet_unwrap_symbol(form[0]) : NULL;
+    if (name && (*spec = janetc_special(name))) return 0;
+    Janet fn = form[0];
+    JanetBindingType b = name ? janet_resolve(c->env, name, &fn) : JANET_BINDING_NONE;
+    int rewrite = b != JANET_BINDING_MACRO && b != JANET_BINDING_DYNAMIC_MACRO;
+    int32_t arity = janet_tuple_length(form) - 1;
+    if (!janet_checktype(fn, JANET_FUNCTION)) return 0;
+    if (rewrite) {
+        if (name && b != JANET_BINDING_DEF) return 0;
+        fn = core_rule(c->rewrites, fn);
+        if (!janet_checktype(fn, JANET_FUNCTION)) return 0;
+        /* Compound arg can bind spliced slot for later argument... */
+        JanetSymbol nested = NULL;
+        int compound = 0;
+        for (int32_t i = 1; i <= arity; i++) {
+            Janet arg = form[i];
+            if (!janet_checktypes(arg, JANET_TFLAG_SYMBOL | JANET_TFLAG_INDEXED | JANET_TFLAG_DICTIONARY)) continue;
+            if (compound) return 0;
+            if (janet_checktype(arg, JANET_SYMBOL)) continue;
+            compound = 1;
+            if (!janet_checktype(arg, JANET_TUPLE)) continue;
+            JanetTuple t = janet_unwrap_tuple(arg);
+            if (!janet_tuple_length(t) || (janet_tuple_flag(t) & JANET_TUPLE_FLAG_BRACKETCTOR) ||
+                    !janet_checktype(t[0], JANET_SYMBOL)) continue;
+            nested = janet_unwrap_symbol(t[0]);
+            JanetBindingType type = janet_resolve_ext(c->env, nested).type;
+            if (janetc_special(nested) || type == JANET_BINDING_MACRO || type == JANET_BINDING_DYNAMIC_MACRO) return 0;
+            if (type == JANET_BINDING_NONE) nested = NULL;
+        }
+        for (JanetScope *scope = c->scope; scope; scope = scope->parent)
+            for (int32_t i = 0; i < janet_v_count(scope->syms); i++) {
+                SymPair *local = scope->syms + i;
+                if (!local->sym) continue;
+                if (local->sym == name || local->sym == nested) return 0;
+                if (local->slot.flags & JANET_SLOT_SPLICED)
+                    for (int32_t j = 1; j <= arity; j++)
+                        if (janet_equals(form[j], janet_wrap_symbol(local->sym))) return 0;
+            }
     }
-    Janet macroval;
-    JanetBindingType btype = janet_resolve(c->env, name, &macroval);
-    if (!(btype == JANET_BINDING_MACRO || btype == JANET_BINDING_DYNAMIC_MACRO) ||
-            !janet_checktype(macroval, JANET_FUNCTION))
-        return 0;
 
     /* Evaluate macro */
-    JanetFunction *macro = janet_unwrap_function(macroval);
-    int32_t arity = janet_tuple_length(form) - 1;
+    JanetFunction *macro = janet_unwrap_function(fn);
     JanetFiber *fiberp = janet_fiber(macro, 64, arity, form + 1);
     if (NULL == fiberp) {
-        int32_t minar = macro->def->min_arity;
-        int32_t maxar = macro->def->max_arity;
-        const uint8_t *es = NULL;
-        if (minar >= 0 && arity < minar)
-            es = janet_formatc("macro arity mismatch, expected at least %d, got %d", minar, arity);
-        if (maxar >= 0 && arity > maxar)
-            es = janet_formatc("macro arity mismatch, expected at most %d, got %d", maxar, arity);
+        if (rewrite) return 0;
+        int too_few = arity < macro->def->min_arity;
         c->result.macrofiber = NULL;
-        janetc_error(c, es);
+        janetc_error(c, janet_formatc("macro arity mismatch, expected at %s %d, got %d",
+                                      too_few ? "least" : "most",
+                                      too_few ? macro->def->min_arity : macro->def->max_arity, arity));
         return 0;
     }
     /* Set env */
     fiberp->env = c->env;
     int lock = janet_gclock();
     Janet mf_kw = janet_ckeywordv("macro-form");
-    janet_table_put(c->env, mf_kw, x);
+    janet_table_put(c->env, mf_kw, *x);
     Janet ml_kw = janet_ckeywordv("macro-lints");
     if (c->lints) {
         janet_table_put(c->env, ml_kw, janet_wrap_array(c->lints));
@@ -981,15 +1017,18 @@ static int macroexpand1(
         c->result.macrofiber = fiberp;
         janetc_error(c, es);
         return 0;
-    } else {
-        *out = tempOut;
     }
-
+    if (rewrite && janet_checktype(tempOut, JANET_NIL)) return 0;
+    *x = tempOut;
     return 1;
 }
 
 /* Compile a single value */
 JanetSlot janetc_value(JanetFopts opts, Janet x) {
+    return janetc_value_ex(opts, &x, NULL);
+}
+
+JanetSlot janetc_value_ex(JanetFopts opts, Janet *form, uint8_t *jump) {
     JanetSlot ret;
     JanetCompiler *c = opts.compiler;
     JanetSourceMapping last_mapping = c->current_mapping;
@@ -1005,15 +1044,11 @@ JanetSlot janetc_value(JanetFopts opts, Janet x) {
     /* Macro expand. Also gets possible special form and
      * refines source mapping cursor if possible. */
     const JanetSpecial *spec = NULL;
-    int macroi = JANET_MAX_MACRO_EXPAND;
-    while (macroi &&
-            c->result.status != JANET_COMPILE_ERROR &&
-            macroexpand1(c, x, &x, &spec))
-        macroi--;
-    if (macroi == 0) {
-        janetc_cerror(c, "recursed too deeply in macro expansion");
-        return janetc_cslot(janet_wrap_nil());
-    }
+    int n = JANET_MAX_MACRO_EXPAND;
+    while (n && c->result.status != JANET_COMPILE_ERROR && macroexpand1(c, form, &spec)) n--;
+    if (!n) janetc_cerror(c, "recursed too deeply in macro expansion");
+    Janet x = *form;
+    if (c->result.status == JANET_COMPILE_ERROR) return janetc_cslot(janet_wrap_nil());
 
     /* Special forms */
     if (spec) {
@@ -1032,7 +1067,7 @@ JanetSlot janetc_value(JanetFopts opts, Janet x) {
                 } else {
                     /* Function calls */
                     JanetSlot head = janetc_value(subopts, tup[0]);
-                    ret = janetc_call(opts, janetc_toslots(c, tup + 1, janet_tuple_length(tup) - 1), head, tup);
+                    ret = janetc_call(opts, janetc_toslots(c, tup + 1, janet_tuple_length(tup) - 1), head, tup, jump);
                     janetc_freeslot(c, head);
                 }
                 ret.flags &= ~JANET_SLOT_SPLICED;
@@ -1252,6 +1287,8 @@ static void janetc_init(JanetCompiler *c, JanetTable *env, const uint8_t *where,
     c->mapbuffer = NULL;
     c->recursion_guard = JANET_RECURSION_GUARD;
     c->env = env;
+    Janet rules = janet_table_get_keyword(janet_vm.core_env ? janet_vm.core_env : env, "core-rewrites");
+    c->rewrites = janet_checktype(rules, JANET_TUPLE) ? janet_unwrap_tuple(rules) : NULL;
     c->source = where;
     c->current_mapping.line = -1;
     c->current_mapping.column = -1;

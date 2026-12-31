@@ -179,6 +179,7 @@ struct JanetCompiler {
 
     /* Hold the environment */
     JanetTable *env;
+    JanetTuple rewrites;
 
     /* Name of source to attach to generated functions */
     const uint8_t *source;
@@ -231,6 +232,8 @@ struct JanetSpecial {
 
 /* Get an optimizer if it exists, otherwise NULL */
 const JanetFunOptimizer *janetc_funopt(uint32_t flags);
+
+JanetSlot janetc_value_ex(JanetFopts opts, Janet *form, uint8_t *jump);
 
 /* Get a special. Return NULL if none exists */
 const JanetSpecial *janetc_special(const uint8_t *name);
