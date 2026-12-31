@@ -642,27 +642,24 @@
                   :symbol symbol? :keyword keyword? :array array? :tuple tuple? :table table?
                   :struct struct? :buffer buffer? :function function? :cfunction cfunction?}
       equality (fn [f equal]
-                 (fn [& args]
-                   (let [[a b] args
-                         [kw call] (if (keyword? a) args [b a])
+                 (fn [a b]
+                   (let [[kw call] (if (keyword? a) [a b] [b a])
                          pred (if (keyword? kw) (in predicates kw))
                          type-call (and pred (tuple? call) (= 2 (length call)) (= :parens (tuple/type call))
                                         (= type (if (= 'type (in call 0)) (get (dyn 'type) :value) (in call 0))))]
                      (cond
-                       (not= 2 (length args)) nil
                        (and (= nil b) (not= nil a)) [f b a]
                        (not type-call) nil
                        equal [pred (in call 1)]
-                       :else [= false [pred (in call 1)]]))))
-      default-nil (fn [f n] (fn [& args] (if (= n (length args)) [f ;args nil])))]
+                       :else [= false [pred (in call 1)]]))))]
   (put root-env :core-rewrites
        [= (equality = true) # (= :tuple (type x)) to (tuple? x), (= x nil) to (= nil x)
         not= (equality not= false) # (not= :tuple (type x)) to (= false (tuple? x)), (not= x nil) to (not= nil x)
-        - (fn [& args] (if (= 1 (length args)) [- 0 (in args 0)])) # (- x) to (- 0 x)
-        next (default-nil next 1) # (next x) to (next x nil)
-        resume (default-nil resume 1) # (resume f) to (resume f nil)
-        yield (default-nil yield 0) # (yield) to (yield nil)
-        debug (default-nil debug 0) # (debug) to (debug nil)
+        - (fn [x] [- 0 x])
+        next (fn [x] [next x nil])
+        resume (fn [f] [resume f nil])
+        yield (fn [] [yield nil])
+        debug (fn [] [debug nil])
         apply (fn [f & args] # (apply f a xs) to (f a ;xs)
                 (if (< 0 (length args))
                   [['upscope f] ;(tuple/slice args 0 -2) ['splice (in args (- (length args) 1))]]))]))
