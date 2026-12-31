@@ -637,6 +637,24 @@
   [binding x & body]
   (each-template binding x :pairs body))
 
+(defn first
+  ``
+  Get the first value in `x`.
+
+  If `x` is a non-empty bytes or indexed type value, return the first
+  element.
+
+  If `x` is a fiber, return the fiber's last value or `nil` if there
+  isn't one yet.
+
+  If `x` is an abstract type value with a `get` method, call the method
+  with a key of `0`.
+
+  In all other cases, return `nil`.
+  ``
+  [x]
+  (get x 0))
+
 # Rewrite rules take their call's args and return form to compile, or nil to keep the call
 (let [predicates {:number number? :nil nil? :boolean boolean? :fiber fiber? :string string?
                   :symbol symbol? :keyword keyword? :array array? :tuple tuple? :table table?
@@ -662,7 +680,8 @@
         debug (fn [] [debug nil])
         apply (fn [f & args] # (apply f a xs) to (f a ;xs)
                 (if (< 0 (length args))
-                  [['upscope f] ;(tuple/slice args 0 -2) ['splice (in args (- (length args) 1))]]))]))
+                  [['upscope f] ;(tuple/slice args 0 -2) ['splice (in args (- (length args) 1))]]))
+        first (fn [x] [get x 0])]))
 
 (defmacro each
   ``
@@ -937,24 +956,6 @@
 (defn min-of
   "Returns the numeric minimum of the argument sequence."
   [args] (do-extreme < args))
-
-(defn first
-  ``
-  Get the first value in `x`.
-
-  If `x` is a non-empty bytes or indexed type value, return the first
-  element.
-
-  If `x` is a fiber, return the fiber's last value or `nil` if there
-  isn't one yet.
-
-  If `x` is an abstract type value with a `get` method, call the method
-  with a key of `0`.
-
-  In all other cases, return `nil`.
-  ``
-  [x]
-  (get x 0))
 
 (defn last
   ``
