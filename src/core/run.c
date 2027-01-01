@@ -54,8 +54,17 @@ int janet_dobytes(JanetTable *env, const uint8_t *bytes, int32_t len, const char
                 JanetFunction *f = janet_thunk(cres.funcdef);
                 fiber = janet_fiber(f, 64, 0, NULL);
                 fiber->env = env;
+#ifdef JANET_EV
+                janet_schedule(fiber, janet_wrap_nil());
+                janet_gcroot(janet_wrap_fiber(fiber));
+                janet_loop();
+                JanetSignal status = (JanetSignal) janet_fiber_status(fiber);
+                ret = fiber->last_value;
+                janet_gcunroot(janet_wrap_fiber(fiber));
+#else
                 JanetSignal status = janet_continue(fiber, janet_wrap_nil(), &ret);
-                if (status != JANET_SIGNAL_OK && status != JANET_SIGNAL_EVENT) {
+#endif
+                if (status != JANET_SIGNAL_OK) {
                     janet_stacktrace_ext(fiber, ret, "");
                     errflags |= JANET_DO_ERROR_RUNTIME;
                     done = 1;
