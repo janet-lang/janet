@@ -672,14 +672,19 @@ void janet_bytecode_local_value_numbering(JanetFuncDef *def, BytecodeBB *blocks,
                     continue;
                 }
 
-                /* A = op */
+                /* D = op */
                 case JOP_MAKE_ARRAY:
                 case JOP_MAKE_BUFFER:
                 case JOP_MAKE_STRING:
                 case JOP_MAKE_STRUCT:
                 case JOP_MAKE_TABLE:
                 case JOP_MAKE_TUPLE:
-                case JOP_MAKE_BRACKET_TUPLE:
+                case JOP_MAKE_BRACKET_TUPLE: {
+                    ctx.value_numbers[D] = nextv++;
+                    continue;
+                }
+
+                /* A = op */
                 case JOP_CLOSURE: {
                     ctx.value_numbers[A] = nextv++;
                     continue;
@@ -1237,7 +1242,7 @@ static void janet_bytecode_movopt_basic_block(JanetFuncDef *def, BytecodeBB bb, 
                 ins[1] = Ib;
                 ins[2] = Ic;
                 break;
-            /* Write A */
+            /* Write D */
             case JOP_MAKE_ARRAY:
             case JOP_MAKE_BUFFER:
             case JOP_MAKE_STRING:
@@ -1245,9 +1250,10 @@ static void janet_bytecode_movopt_basic_block(JanetFuncDef *def, BytecodeBB bb, 
             case JOP_MAKE_TABLE:
             case JOP_MAKE_TUPLE:
             case JOP_MAKE_BRACKET_TUPLE:
-                out = Ia;
+                out = Id;
                 pin = 1; /* TODO - we need an instruction (or psuedo instruction) that can clear the stack but do nothing */
                 break;
+            /* Write A */
             case JOP_LOAD_INTEGER:
             case JOP_LOAD_CONSTANT:
             case JOP_LOAD_UPVALUE:

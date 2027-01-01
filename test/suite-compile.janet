@@ -211,4 +211,12 @@
 # Jump target overflow check
 (check-good-compile ~|(< ,;(seq [_ :range [0 11000]] 2)) "jump target overflow")
 
+# More than 255 slots
+(let [syms (seq [i :range [0 225]] (symbol "v" i))
+      f (eval ~(fn [x]
+                 ,;(seq [[i s] :pairs syms] ~(def ,s (+ x ,i)))
+                 (def t [x x])
+                 [t ,;syms]))]
+  (assert (deep= (f 0) [[0 0] ;(range 225)]) "make tuple in slot over 255"))
+
 (end-suite)
