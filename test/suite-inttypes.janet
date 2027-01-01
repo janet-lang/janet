@@ -179,6 +179,7 @@
 # Integer type checks
 # 11067d7a5
 (assert (compare= 0 (- 1000:u 1000)) "subtract from int/u64")
+(assert (= (- 0 1:u) (- 1:u)) "negate int/u64")
 
 (assert (odd? 1001:u) "odd? 1")
 (assert (not (odd? 1000:u)) "odd? 2")
