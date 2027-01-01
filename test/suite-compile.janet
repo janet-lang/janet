@@ -225,7 +225,7 @@
 # Rewriter in boot.janet
 (setdyn *optimize* 0)
 (defn- ops [src] (map first (disasm (eval src) :bytecode)))
-(assert (deep= '@[mulim ret] (ops '(fn [x] (- x)))) "rewrite -")
+(assert (deep= '@[ldi sub ret] (ops '(fn [x] (- x)))) "rewrite -")
 (assert (deep= '@[ldn next ret] (ops '(fn [x] (next x)))) "rewrite next")
 (assert (deep= '@[ldn sig ret] (ops '(fn [] (yield)))) "rewrite yield")
 (assert (deep= '@[push pusha tcall] (ops '(fn [g a xs] (apply g a xs)))) "rewrite apply")
