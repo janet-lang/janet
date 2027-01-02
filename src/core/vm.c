@@ -499,7 +499,7 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
         &&label_JOP_NOT_EQUALS,
         &&label_JOP_NOT_EQUALS_IMMEDIATE,
         &&label_JOP_CANCEL,
-        &&label_unknown_op,
+        &&label_JOP_TYPE_TEST,
         &&label_unknown_op,
         &&label_unknown_op,
         &&label_unknown_op,
@@ -740,6 +740,10 @@ static JanetSignal run_vm(JanetFiber *fiber, Janet in) {
 
     VM_OP(JOP_TYPECHECK)
     vm_assert_types(stack[A], E);
+    vm_pcnext();
+
+    VM_OP(JOP_TYPE_TEST)
+    stack[A] = janet_wrap_boolean(janet_checktypes(stack[A], E));
     vm_pcnext();
 
     VM_OP(JOP_RETURN) {
@@ -1786,6 +1790,11 @@ int janet_init(void) {
     janet_vm.registry_cap = 0;
     janet_vm.registry_count = 0;
     janet_vm.registry_dirty = 0;
+
+    for (int i = 0; i < JANET_COUNT_TYPES; i++) {
+        janet_vm.type_keywords[i] = janet_ckeywordv(janet_type_names[i]);
+        janet_gcroot(janet_vm.type_keywords[i]);
+    }
 
     /* Initialize abstract registry */
     janet_vm.abstract_registry = janet_table(0);

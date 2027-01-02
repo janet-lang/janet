@@ -643,6 +643,11 @@ static JanetSlot janetc_call(JanetFopts opts, JanetSlot *slots, JanetSlot fun, c
             if (o && (!o->can_optimize || o->can_optimize(opts, slots))) {
                 specialized = 1;
                 retslot = o->optimize(opts, slots);
+            } else if ((f->def->flags & JANET_FUNCDEF_FLAG_TAG) == JANET_FUN_TYPE_TEST && janet_v_count(slots) == 1) {
+                specialized = 1;
+                retslot = janetc_gettarget(opts);
+                janetc_copy(c, retslot, slots[0]);
+                janetc_emit_su(c, JOP_TYPE_TEST, retslot, f->def->bytecode[0] >> 16, 1);
             } else if (function_can_inline(opts, f, slots)) {
                 /* Function inlining */
                 int is_tail;
