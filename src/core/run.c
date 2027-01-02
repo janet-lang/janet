@@ -24,6 +24,7 @@
 #include "features.h"
 #include <janet.h>
 #include "state.h"
+#include "fiber.h"
 #include <string.h>
 #endif
 
@@ -54,15 +55,24 @@ int janet_dobytes(JanetTable *env, const uint8_t *bytes, int32_t len, const char
                 JanetFunction *f = janet_thunk(cres.funcdef);
                 fiber = janet_fiber(f, 64, 0, NULL);
                 fiber->env = env;
+                JanetSignal status;
 #ifdef JANET_EV
-                janet_schedule(fiber, janet_wrap_nil());
-                janet_gcroot(janet_wrap_fiber(fiber));
-                janet_loop();
-                JanetSignal status = (JanetSignal) janet_fiber_status(fiber);
-                ret = fiber->last_value;
-                janet_gcunroot(janet_wrap_fiber(fiber));
+                if (janet_vm.stackn == 0) {
+                    janet_schedule(fiber, janet_wrap_nil());
+                    janet_gcroot(janet_wrap_fiber(fiber));
+                    janet_loop();
+                    status = (JanetSignal) janet_fiber_status(fiber);
+                    ret = fiber->last_value;
+                    janet_gcunroot(janet_wrap_fiber(fiber));
+                } else {
+                    fiber->gc.flags |= JANET_FIBER_EV_GCFLAG_ROOT;
+                    JanetFiber *oldroot = janet_vm.root_fiber;
+                    janet_vm.root_fiber = NULL;
+                    status = janet_continue(fiber, janet_wrap_nil(), &ret);
+                    janet_vm.root_fiber = oldroot;
+                }
 #else
-                JanetSignal status = janet_continue(fiber, janet_wrap_nil(), &ret);
+                status = janet_continue(fiber, janet_wrap_nil(), &ret);
 #endif
                 if (status != JANET_SIGNAL_OK) {
                     janet_stacktrace_ext(fiber, ret, "");
@@ -128,26 +138,6 @@ int janet_dobytes(JanetTable *env, const uint8_t *bytes, int32_t len, const char
     /* Clean up and return errors */
     janet_gcunroot(janet_wrap_abstract(parser));
     if (where) janet_gcunroot(janet_wrap_string(where));
-#ifdef JANET_EV
-    /* Enter the event loop if we are not already in it */
-    if (janet_vm.stackn == 0) {
-        if (fiber) {
-            janet_gcroot(janet_wrap_fiber(fiber));
-        }
-        janet_loop();
-        if (fiber) {
-            janet_gcunroot(janet_wrap_fiber(fiber));
-            if (!errflags) {
-                /* The fiber may have failed after suspending on the event loop */
-                JanetFiberStatus status = janet_fiber_status(fiber);
-                if (status != JANET_STATUS_DEAD && status != (JanetFiberStatus) JANET_SIGNAL_EVENT) {
-                    errflags |= JANET_DO_ERROR_RUNTIME;
-                }
-                ret = fiber->last_value;
-            }
-        }
-    }
-#endif
     if (out) *out = ret;
     return errflags;
 }
