@@ -9,6 +9,37 @@
 
 (setdyn :optimize 1)
 
+# Rewrite rules take their call's args and return form to compile, or nil to keep the call
+(def rewrite :macro :private
+  (fn [f args & body]
+    ~(put root-env :core-rewrites
+          [;(get root-env :core-rewrites []) ,f (fn ,args ,;body)])))
+
+(rewrite - [x] [- 0 x])
+(rewrite next [x] [next x nil])
+(rewrite resume [f] [resume f nil])
+(rewrite yield [] [yield nil])
+(rewrite debug [] [debug nil])
+
+(def apply
+  ```
+  (apply f & args)
+
+  Applies a function f to a variable number of arguments. Each
+  element in args is used as an argument to f, except the last
+  element in args, which is expected to be an array or a tuple.
+  Each element in this last argument is then also pushed as an
+  argument to f.
+  ```
+  (fn apply [f & args]
+    (def n (length args))
+    (if (= 0 n) (f)
+      (if (= 1 n) (f ;(in args 0))
+        (f ;(tuple/slice args 0 -2) ;(in args (- n 1)))))))
+(rewrite apply [f & args] # (apply f a xs) to (f a ;xs)
+  (if (< 0 (length args))
+    [['upscope f] ;(tuple/slice args 0 -2) ['splice (in args (- (length args) 1))]]))
+
 (def defn :macro :flycheck
   ```
   (defn name & more)
@@ -105,6 +136,8 @@
 (defn true? "Check if x is true." [x] (= x true))
 (defn false? "Check if x is false." [x] (= x false))
 (defn empty? "Check if an iterable, `iter`, is empty." [iter] (= nil (next iter nil)))
+(rewrite empty? [x] [= nil [next x nil]])
+(rewrite nil? [x] [= nil x])
 
 # For macros, we define an incomplete odd? function that will be overridden.
 (defn odd? [x] (= 1 (mod x 2)))
@@ -331,6 +364,22 @@
                  (tuple 'do (tuple 'def $fi fi)
                         (tuple 'if $fi $fi ret))))))
   ret)
+
+(let [predicates {:number number? :nil nil? :boolean boolean? :fiber fiber? :string string?
+                  :symbol symbol? :keyword keyword? :array array? :tuple tuple? :table table?
+                  :struct struct? :buffer buffer? :function function? :cfunction cfunction?}
+      equality (fn [f equal a b]
+                 (let [[kw call] (if (keyword? a) [a b] [b a])
+                       pred (if (keyword? kw) (in predicates kw))
+                       type-call (and pred (tuple? call) (= 2 (length call)) (= :parens (tuple/type call))
+                                      (= type (if (= 'type (in call 0)) (get (dyn 'type) :value) (in call 0))))]
+                   (cond
+                     (and (= nil b) (not= nil a)) [f b a]
+                     (not type-call) nil
+                     equal [pred (in call 1)]
+                     :else [= false [pred (in call 1)]])))]
+  (rewrite = [a b] (equality = true a b)) # (= :tuple (type x)) to (tuple? x), (= x nil) to (= nil x)
+  (rewrite not= [a b] (equality not= false a b))) # (not= :tuple (type x)) to (= false (tuple? x)), (not= x nil) to (not= nil x)
 
 (defmacro try
   ``Try something and catch errors. `body` is any expression,
@@ -912,6 +961,7 @@
   ``
   [x]
   (get x 0))
+(rewrite first [x] [get x 0])
 
 (defn last
   ``

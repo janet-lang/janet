@@ -48,7 +48,7 @@ typedef enum {
 /* Tags for some functions for the prepared inliner */
 #define JANET_FUN_DEBUG 1
 #define JANET_FUN_ERROR 2
-#define JANET_FUN_APPLY 3
+#define JANET_FUN_DIVIDE_FLOOR 3
 #define JANET_FUN_YIELD 4
 #define JANET_FUN_RESUME 5
 #define JANET_FUN_IN 6
@@ -78,8 +78,8 @@ typedef enum {
 #define JANET_FUN_REMAINDER 30
 #define JANET_FUN_CMP 31
 #define JANET_FUN_CANCEL 32
-#define JANET_FUN_DIVIDE_FLOOR 33
-#define JANET_FUN_TYPE_TEST 34
+#define JANET_FUN_CANCEL 32
+#define JANET_FUN_TYPE_TEST 33
 
 /* Compiler typedefs */
 typedef struct JanetCompiler JanetCompiler;
@@ -179,6 +179,7 @@ struct JanetCompiler {
 
     /* Hold the environment */
     JanetTable *env;
+    JanetTuple rewrites;
 
     /* Name of source to attach to generated functions */
     const uint8_t *source;
@@ -219,6 +220,8 @@ JanetFopts janetc_fopts_default(JanetCompiler *c);
 struct JanetFunOptimizer {
     int (*can_optimize)(JanetFopts opts, JanetSlot *args);
     JanetSlot(*optimize)(JanetFopts opts, JanetSlot *args);
+    int op;
+    int opim;
 };
 
 /* A grouping of a named special and the corresponding compiler fragment */
@@ -231,6 +234,10 @@ struct JanetSpecial {
 
 /* Get an optimizer if it exists, otherwise NULL */
 const JanetFunOptimizer *janetc_funopt(uint32_t flags);
+
+JanetSlot janetc_opreduce(JanetFopts opts, JanetSlot *args, int op, int opim);
+
+JanetSlot janetc_value_ex(JanetFopts opts, Janet *form, uint8_t *jump);
 
 /* Get a special. Return NULL if none exists */
 const JanetSpecial *janetc_special(const uint8_t *name);

@@ -222,4 +222,35 @@
 # Lest optimizer reuse overwritten slot
 (assert (deep= [3 3] ((fn [x y] (var a 0) (set a (+ x y)) (def b a) (set a 9) (set a (+ x y)) [a b]) 1 2)) "set back to an earlier value")
 
+# Rewriter in boot.janet
+(setdyn *optimize* 0)
+(defn- ops [src] (map first (disasm (eval src) :bytecode)))
+(assert (deep= '@[ldi sub ret] (ops '(fn [x] (- x)))) "rewrite -")
+(assert (deep= '@[ldn next ret] (ops '(fn [x] (next x)))) "rewrite next")
+(assert (deep= '@[ldn sig ret] (ops '(fn [] (yield)))) "rewrite yield")
+(assert (deep= '@[push pusha tcall] (ops '(fn [g a xs] (apply g a xs)))) "rewrite apply")
+(assert (deep= '@[ldi get ret] (ops '(fn [x] (first x)))) "rewrite first")
+(assert (= 'jmpnn (first (ops '(fn [x] (if (= x nil) 1 2))))) "rewrite = nil")
+(assert (= 'jmpnn (first (ops '(fn [x] (if (nil? x) 1 2))))) "rewrite nil?")
+(assert (deep= (ops '(fn [x] (tuple? x))) (ops '(fn [x] (= :tuple (type x))))) "rewrite type check")
+(assert (= :local (do (def first :shadow (fn [_] :local)) (first [1]))) "rewrite skips local function")
+(assert (= false (do (def type :shadow (fn [_] :tuple)) (= :array (type @[])))) "rewrite skips local type")
+(assert (= 3 (do (- (def x 3)) x)) "rewrite keeps scope")
+(assert (string/find "<function first> expects at most 1" ((compile '(first 1 2)) :error)) "rewrite keeps arity error")
+
+(defmacro- spread [xs] ~(splice ,xs))
+(assert (= 2 (- (spread [5 3]))) "rewrite keeps macro's splice")
+
+# Differential test
+(let [samples [nil false true 0 -1 1.5 "" "ab" :a 'a [] [1 2] @[] @[3 4] {} {:a 1} @{} @{:b 2} @"" @"xy" inc print (coro 1) (int/s64 5) (int/u64 5)]
+      types (distinct (map type samples))
+      forms ['(- x) '(next x) '(first x) '(empty? x) '(nil? x) '(= x nil) '(= nil x) '(not= x nil) '(not= nil x)
+             '(apply tuple x) '(apply tuple 1 x)
+             ;(mapcat |[~(= ,$ (type x)) ~(= (type x) ,$) ~(not= ,$ (type x)) ~(not= (type x) ,$)] types)]]
+  (each [head & args] forms
+    (def rewritten (eval ~(fn [x] (,head ,;args))))
+    (def real (eval ~(fn [f x] (f ,;args))))
+    (each x samples
+      (assert (deep= (try [(rewritten x)] ([_] :error)) (try [(real (eval head) x)] ([_] :error))) (string/format "rewrite %j on %q" [head ;args] x)))))
+
 (end-suite)

@@ -28,11 +28,6 @@
 #include "vector.h"
 #endif
 
-static int arity1or2(JanetFopts opts, JanetSlot *args) {
-    (void) opts;
-    int32_t arity = janet_v_count(args);
-    return arity == 1 || arity == 2;
-}
 static int arity2or3(JanetFopts opts, JanetSlot *args) {
     (void) opts;
     int32_t arity = janet_v_count(args);
@@ -41,10 +36,6 @@ static int arity2or3(JanetFopts opts, JanetSlot *args) {
 static int fixarity1(JanetFopts opts, JanetSlot *args) {
     (void) opts;
     return janet_v_count(args) == 1;
-}
-static int maxarity1(JanetFopts opts, JanetSlot *args) {
-    (void) opts;
-    return janet_v_count(args) <= 1;
 }
 static int minarity2(JanetFopts opts, JanetSlot *args) {
     (void) opts;
@@ -60,7 +51,7 @@ static int fixarity3(JanetFopts opts, JanetSlot *args) {
 }
 static int prevent_huge(JanetFopts opts, JanetSlot *args) {
     (void) opts;
-    return janet_v_count(args) < 1000;
+    return janet_v_count(args) >= 2 && janet_v_count(args) < 1000;
 }
 
 /* Generic handling for $A = op $B */
@@ -75,28 +66,6 @@ static JanetSlot genericSSI(JanetFopts opts, int op, JanetSlot s, int32_t imm) {
     JanetSlot target = janetc_gettarget(opts);
     janetc_emit_ssi(opts.compiler, op, target, s, imm, 1);
     return target;
-}
-
-/* Emit an insruction that implements a form by itself. */
-static JanetSlot opfunction(
-    JanetFopts opts,
-    JanetSlot *args,
-    int op,
-    Janet defaultArg2) {
-    JanetCompiler *c = opts.compiler;
-    int32_t len;
-    len = janet_v_count(args);
-    JanetSlot t;
-    if (len == 1) {
-        t = janetc_gettarget(opts);
-        janetc_emit_sss(c, op, t, args[0], janetc_cslot(defaultArg2), 1);
-        return t;
-    } else {
-        /* len == 2 */
-        t = janetc_gettarget(opts);
-        janetc_emit_sss(c, op, t, args[0], args[1], 1);
-    }
-    return t;
 }
 
 /* Check if a value can be coerced to an immediate value */
@@ -115,25 +84,16 @@ static int can_slot_be_imm(JanetSlot s, int8_t *out) {
 }
 
 /* Emit a series of instructions instead of a function call to a math op */
-static JanetSlot opreduce(
+JanetSlot janetc_opreduce(
     JanetFopts opts,
     JanetSlot *args,
     int op,
-    int opim,
-    Janet nullary,
-    Janet unary) {
+    int opim) {
     JanetCompiler *c = opts.compiler;
     int32_t i, len;
     int8_t imm = 0;
     len = janet_v_count(args);
     JanetSlot t;
-    if (len == 0) {
-        return janetc_cslot(nullary);
-    } else if (len == 1) {
-        t = janetc_gettarget(opts);
-        janetc_emit_sss(c, op, t, janetc_cslot(unary), args[0], 1);
-        return t;
-    }
     t = janetc_gettarget(opts);
     if (opim && can_slot_be_imm(args[1], &imm)) {
         janetc_emit_ssi(c, opim, t, args[0], imm, 1);
@@ -152,25 +112,14 @@ static JanetSlot opreduce(
 
 /* Function optimizers */
 
-static JanetSlot do_propagate(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_PROPAGATE, 0, janet_wrap_nil(), janet_wrap_nil());
-}
 static JanetSlot do_error(JanetFopts opts, JanetSlot *args) {
     janetc_emit_s(opts.compiler, JOP_ERROR, args[0], 0);
     return janetc_cslot(janet_wrap_nil());
 }
 static JanetSlot do_debug(JanetFopts opts, JanetSlot *args) {
-    (void)args;
-    int32_t len = janet_v_count(args);
     JanetSlot t = janetc_gettarget(opts);
-    janetc_emit_ssu(opts.compiler, JOP_SIGNAL, t,
-                    (len == 1) ? args[0] : janetc_cslot(janet_wrap_nil()),
-                    JANET_SIGNAL_DEBUG,
-                    1);
+    janetc_emit_ssu(opts.compiler, JOP_SIGNAL, t, args[0], JANET_SIGNAL_DEBUG, 1);
     return t;
-}
-static JanetSlot do_in(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_IN, 0, janet_wrap_nil(), janet_wrap_nil());
 }
 static JanetSlot do_get(JanetFopts opts, JanetSlot *args) {
     if (janet_v_count(args) == 3) {
@@ -190,14 +139,8 @@ static JanetSlot do_get(JanetFopts opts, JanetSlot *args) {
         c->buffer[label] |= (uint32_t)(current - label) << 16;
         return t;
     } else {
-        return opreduce(opts, args, JOP_GET, 0, janet_wrap_nil(), janet_wrap_nil());
+        return janetc_opreduce(opts, args, JOP_GET, 0);
     }
-}
-static JanetSlot do_next(JanetFopts opts, JanetSlot *args) {
-    return opfunction(opts, args, JOP_NEXT, janet_wrap_nil());
-}
-static JanetSlot do_cmp(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_COMPARE, 0, janet_wrap_nil(), janet_wrap_nil());
 }
 static JanetSlot do_put(JanetFopts opts, JanetSlot *args) {
     int8_t inline_index = 0;
@@ -229,84 +172,11 @@ static JanetSlot do_length(JanetFopts opts, JanetSlot *args) {
     return genericSS(opts, JOP_LENGTH, args[0]);
 }
 static JanetSlot do_yield(JanetFopts opts, JanetSlot *args) {
-    if (janet_v_count(args) == 0) {
-        return genericSSI(opts, JOP_SIGNAL, janetc_cslot(janet_wrap_nil()), 3);
-    } else {
-        return genericSSI(opts, JOP_SIGNAL, args[0], 3);
-    }
-}
-static JanetSlot do_resume(JanetFopts opts, JanetSlot *args) {
-    return opfunction(opts, args, JOP_RESUME, janet_wrap_nil());
-}
-static JanetSlot do_cancel(JanetFopts opts, JanetSlot *args) {
-    return opfunction(opts, args, JOP_CANCEL, janet_wrap_nil());
-}
-static JanetSlot do_apply(JanetFopts opts, JanetSlot *args) {
-    /* Push phase */
-    JanetCompiler *c = opts.compiler;
-    int32_t i;
-    for (i = 1; i < janet_v_count(args) - 3; i += 3)
-        janetc_emit_sss(c, JOP_PUSH_3, args[i], args[i + 1], args[i + 2], 0);
-    if (i == janet_v_count(args) - 3)
-        janetc_emit_ss(c, JOP_PUSH_2, args[i], args[i + 1], 0);
-    else if (i == janet_v_count(args) - 2)
-        janetc_emit_s(c, JOP_PUSH, args[i], 0);
-    /* Push array phase */
-    janetc_emit_s(c, JOP_PUSH_ARRAY, janet_v_last(args), 0);
-    /* Call phase */
-    JanetSlot target;
-    if (opts.flags & JANET_FOPTS_TAIL) {
-        janetc_emit_s(c, JOP_TAILCALL, args[0], 0);
-        target = janetc_cslot(janet_wrap_nil());
-        target.flags |= JANET_SLOT_RETURNED;
-    } else {
-        target = janetc_gettarget(opts);
-        janetc_emit_ss(c, JOP_CALL, target, args[0], 1);
-    }
-    return target;
+    return genericSSI(opts, JOP_SIGNAL, args[0], 3);
 }
 
 /* Variadic operators specialization */
 
-static JanetSlot do_add(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_ADD, JOP_ADD_IMMEDIATE, janet_wrap_integer(0), janet_wrap_integer(0));
-}
-static JanetSlot do_sub(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_SUBTRACT, JOP_SUBTRACT_IMMEDIATE, janet_wrap_integer(0), janet_wrap_integer(0));
-}
-static JanetSlot do_mul(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_MULTIPLY, JOP_MULTIPLY_IMMEDIATE, janet_wrap_integer(1), janet_wrap_integer(1));
-}
-static JanetSlot do_div(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_DIVIDE, JOP_DIVIDE_IMMEDIATE, janet_wrap_integer(1), janet_wrap_integer(1));
-}
-static JanetSlot do_divf(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_DIVIDE_FLOOR, 0, janet_wrap_integer(1), janet_wrap_integer(1));
-}
-static JanetSlot do_modulo(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_MODULO, 0, janet_wrap_integer(0), janet_wrap_integer(1));
-}
-static JanetSlot do_remainder(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_REMAINDER, 0, janet_wrap_integer(0), janet_wrap_integer(1));
-}
-static JanetSlot do_band(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_BAND, 0, janet_wrap_integer(-1), janet_wrap_integer(-1));
-}
-static JanetSlot do_bor(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_BOR, 0, janet_wrap_integer(0), janet_wrap_integer(0));
-}
-static JanetSlot do_bxor(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_BXOR, 0, janet_wrap_integer(0), janet_wrap_integer(0));
-}
-static JanetSlot do_lshift(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_SHIFT_LEFT, JOP_SHIFT_LEFT_IMMEDIATE, janet_wrap_integer(1), janet_wrap_integer(1));
-}
-static JanetSlot do_rshift(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_SHIFT_RIGHT, JOP_SHIFT_RIGHT_IMMEDIATE, janet_wrap_integer(1), janet_wrap_integer(1));
-}
-static JanetSlot do_rshiftu(JanetFopts opts, JanetSlot *args) {
-    return opreduce(opts, args, JOP_SHIFT_RIGHT_UNSIGNED, JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE, janet_wrap_integer(1), janet_wrap_integer(1));
-}
 static JanetSlot do_bnot(JanetFopts opts, JanetSlot *args) {
     return genericSS(opts, JOP_BNOT, args[0]);
 }
@@ -325,11 +195,6 @@ static JanetSlot compreduce(
     len = janet_v_count(args);
     int32_t *labels = NULL;
     JanetSlot t;
-    if (len < 2) {
-        return invert
-               ? janetc_cslot(janet_wrap_false())
-               : janetc_cslot(janet_wrap_true());
-    }
     t = janetc_gettarget(opts);
     for (i = 1; i < len; i++) {
         if (opim && can_slot_be_imm(args[i], &imm)) {
@@ -383,39 +248,38 @@ static JanetSlot do_neq(JanetFopts opts, JanetSlot *args) {
 
 /* Arranged by tag */
 static const JanetFunOptimizer optimizers[] = {
-    {maxarity1, do_debug},
-    {fixarity1, do_error},
-    {minarity2, do_apply},
-    {maxarity1, do_yield},
-    {arity1or2, do_resume},
-    {fixarity2, do_in},
-    {fixarity3, do_put},
-    {fixarity1, do_length},
-    {NULL, do_add},
-    {NULL, do_sub},
-    {NULL, do_mul},
-    {NULL, do_div},
-    {NULL, do_band},
-    {NULL, do_bor},
-    {NULL, do_bxor},
-    {NULL, do_lshift},
-    {NULL, do_rshift},
-    {NULL, do_rshiftu},
-    {fixarity1, do_bnot},
-    {prevent_huge, do_gt},
-    {prevent_huge, do_lt},
-    {prevent_huge, do_gte},
-    {prevent_huge, do_lte},
-    {prevent_huge, do_eq},
-    {prevent_huge, do_neq},
-    {fixarity2, do_propagate},
-    {arity2or3, do_get},
-    {arity1or2, do_next},
-    {NULL, do_modulo},
-    {NULL, do_remainder},
-    {fixarity2, do_cmp},
-    {fixarity2, do_cancel},
-    {NULL, do_divf}
+    {fixarity1, do_debug, 0, 0},
+    {fixarity1, do_error, 0, 0},
+    {minarity2, NULL, JOP_DIVIDE_FLOOR, 0},
+    {fixarity1, do_yield, 0, 0},
+    {fixarity2, NULL, JOP_RESUME, 0},
+    {fixarity2, NULL, JOP_IN, 0},
+    {fixarity3, do_put, 0, 0},
+    {fixarity1, do_length, 0, 0},
+    {minarity2, NULL, JOP_ADD, JOP_ADD_IMMEDIATE},
+    {minarity2, NULL, JOP_SUBTRACT, JOP_SUBTRACT_IMMEDIATE},
+    {minarity2, NULL, JOP_MULTIPLY, JOP_MULTIPLY_IMMEDIATE},
+    {minarity2, NULL, JOP_DIVIDE, JOP_DIVIDE_IMMEDIATE},
+    {minarity2, NULL, JOP_BAND, 0},
+    {minarity2, NULL, JOP_BOR, 0},
+    {minarity2, NULL, JOP_BXOR, 0},
+    {minarity2, NULL, JOP_SHIFT_LEFT, JOP_SHIFT_LEFT_IMMEDIATE},
+    {minarity2, NULL, JOP_SHIFT_RIGHT, JOP_SHIFT_RIGHT_IMMEDIATE},
+    {minarity2, NULL, JOP_SHIFT_RIGHT_UNSIGNED, JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE},
+    {fixarity1, do_bnot, 0, 0},
+    {prevent_huge, do_gt, 0, 0},
+    {prevent_huge, do_lt, 0, 0},
+    {prevent_huge, do_gte, 0, 0},
+    {prevent_huge, do_lte, 0, 0},
+    {prevent_huge, do_eq, 0, 0},
+    {prevent_huge, do_neq, 0, 0},
+    {fixarity2, NULL, JOP_PROPAGATE, 0},
+    {arity2or3, do_get, 0, 0},
+    {fixarity2, NULL, JOP_NEXT, 0},
+    {minarity2, NULL, JOP_MODULO, 0},
+    {minarity2, NULL, JOP_REMAINDER, 0},
+    {fixarity2, NULL, JOP_COMPARE, 0},
+    {fixarity2, NULL, JOP_CANCEL, 0}
 };
 
 const JanetFunOptimizer *janetc_funopt(uint32_t flags) {
