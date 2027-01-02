@@ -131,12 +131,7 @@ static JanetSlot opreduce(
         return janetc_cslot(nullary);
     } else if (len == 1) {
         t = janetc_gettarget(opts);
-        /* Special case subtract to be times -1 */
-        if (op == JOP_SUBTRACT) {
-            janetc_emit_ssi(c, JOP_MULTIPLY_IMMEDIATE, t, args[0], -1, 1);
-        } else {
-            janetc_emit_sss(c, op, t, janetc_cslot(unary), args[0], 1);
-        }
+        janetc_emit_sss(c, op, t, janetc_cslot(unary), args[0], 1);
         return t;
     }
     t = janetc_gettarget(opts);
